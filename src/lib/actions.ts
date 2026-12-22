@@ -1,3 +1,4 @@
+import { isVoice } from '../../shared/voices';
 import { DEFAULT_SETTINGS, db, type Article, type Feedback, type Settings, type Topic } from './db';
 import { dayKey } from './refresh';
 import { norm } from './text';
@@ -86,11 +87,14 @@ export async function markRead(a: Article) {
   });
 }
 
-const BACKUP = ['topics', 'saved', 'reads', 'logs', 'feedback'] as const;
+const BACKUP = ['topics', 'saved', 'reads', 'logs', 'feedback', 'terms', 'notes', 'ja'] as const;
 
 export async function exportData(): Promise<string> {
-  const out: Record<string, unknown> = { app: 'news-sokuhou', version: 7, exportedAt: new Date().toISOString() };
+  const out: Record<string, unknown> = { app: 'news-sokuhou', version: 8, exportedAt: new Date().toISOString() };
   for (const t of BACKUP) out[t] = await db.table(t).toArray();
+  // 訳と要約は、保存した記事の分だけ書き出す
+  const kept = new Set((out.saved as { id: string }[]).map((s) => s.id));
+  for (const t of ['notes', 'ja']) out[t] = (out[t] as { id: string }[]).filter((x) => kept.has(x.id));
   out.settings = (await db.kv.get('settings'))?.value ?? DEFAULT_SETTINGS;
   return JSON.stringify(out, null, 1);
 }
@@ -113,6 +117,10 @@ const VALID: Record<(typeof BACKUP)[number], (v: Record<string, unknown>) => boo
   logs: (v) => typeof v.day === 'string' && isObj(v.topics) && Object.values(v.topics).every((n) => typeof n === 'number'),
   feedback: (v) => typeof v.id === 'string' && typeof v.text === 'string' && typeof v.source === 'string' &&
     (v.label === 0 || v.label === 1) && typeof v.weight === 'number' && typeof v.at === 'number',
+  terms: (v) => ['id', 'word', 'reading', 'short', 'detail', 'memo'].every((k) => typeof v[k] === 'string') &&
+    typeof v.byAi === 'boolean' && typeof v.at === 'number' && (v.from === null || (isObj(v.from) && typeof v.from.title === 'string' && isHttp(v.from.url))),
+  notes: (v) => ['id', 'did', 'found', 'caution'].every((k) => typeof v[k] === 'string') && typeof v.at === 'number',
+  ja: (v) => typeof v.id === 'string' && typeof v.title === 'string' && (v.excerpt === undefined || v.excerpt === null || typeof v.excerpt === 'string'),
 };
 
 function cleanSettings(v: unknown): Settings {
@@ -128,6 +136,8 @@ function cleanSettings(v: unknown): Settings {
     keepDays: num(s.keepDays, [3, 7, 14], d.keepDays),
     refreshMin: num(s.refreshMin, [15, 30, 60, 0], d.refreshMin),
     learn: typeof s.learn === 'boolean' ? s.learn : d.learn,
+    shelves: isObj(s.shelves) ? Object.fromEntries(Object.entries(s.shelves).filter(([, b]) => typeof b === 'boolean')) as Record<string, boolean> : d.shelves,
+    voice: isVoice(s.voice) ? s.voice : d.voice,
   };
 }
 

@@ -1,3 +1,4 @@
+import { SHELF_FEEDS } from '../shared/shelves.js';
 import { SOURCES, googleSearchUrl, googleTopUrl } from '../shared/sources.js';
 import type { FeedError, FeedResponse } from '../shared/types.js';
 import { parseFeed, toText } from './_lib/parseFeed.js';
@@ -11,11 +12,13 @@ function json(body: FeedResponse | FeedError, status: number, cache: string) {
 }
 
 /** ?src=配信元のid ／ ?q=検索語 ／ ?top=1 ／ ?url=自分で足したRSS のどれか1つ */
-export function resolveTarget(params: URLSearchParams): { url: string; name?: string } | null {
+export function resolveTarget(params: URLSearchParams): { url: string; name?: string; titleOnly?: boolean } | null {
   const src = params.get('src');
   if (src) {
-    const def = SOURCES.find((s) => s.id === src);
-    return def ? { url: def.url, name: def.name } : null;
+    const own = SOURCES.find((s) => s.id === src);
+    if (own) return { url: own.url, name: own.name };
+    const def = SHELF_FEEDS.find((s) => s.id === src);
+    return def ? { url: def.url, name: def.name, titleOnly: def.titleOnly } : null;
   }
   const q = params.get('q')?.trim();
   if (q) return q.length <= 60 ? { url: googleSearchUrl(q) } : null;
@@ -30,6 +33,7 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const { body, contentType } = await safeFetch(target.url);
     const feed = parseFeed(toText(body, contentType), target.name);
+    if (target.titleOnly) feed.items = feed.items.map((i) => ({ ...i, excerpt: null }));
     // 10分は同じ結果を使い回し、配信元への負担を減らす
     return json({ ...feed, items: feed.items.slice(0, 100) }, 200, 'public, s-maxage=600, stale-while-revalidate=1800');
   } catch (e) {

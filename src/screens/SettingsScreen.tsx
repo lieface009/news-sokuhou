@@ -1,9 +1,13 @@
 import { useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { SHELVES } from '../../shared/shelves';
 import { SOURCES } from '../../shared/sources';
+import { VOICES } from '../../shared/voices';
+import { askAi, getPass, makeVoice, setPass } from '../lib/ai';
 import { eraseAll, exportData, importData } from '../lib/actions';
 import { aiState } from '../lib/deviceAi';
 import { db, patchSettings, type Settings } from '../lib/db';
-import { fetchFeed } from '../lib/refresh';
+import { fetchFeed, shelfOn } from '../lib/refresh';
 import { NEED_EACH } from '../lib/taste';
 import { clock } from '../ui/time';
 import { useAsync } from '../ui/useAsync';
@@ -61,6 +65,21 @@ export function SettingsScreen() {
       </section>
 
       <section className="panel">
+        <h2>海外デスクの棚</h2>
+        {SHELVES.map((sh) => (
+          <Toggle key={sh.id} on={shelfOn(sh, s)} label={sh.name} onChange={(v) => set({ shelves: { ...s.shelves, [sh.id]: v } })}>
+            {shelfOn(sh, s)
+              ? [...sh.feeds.map((x) => ({ id: `shelf:${x.id}`, name: x.name })), ...(sh.papers ? [{ id: `paper:${sh.id}`, name: '論文' }] : [])]
+                .map((x) => <span key={x.id} className="src"><small>{x.name}</small>{status(x.id)}</span>)
+              : <small>{[...sh.feeds.map((x) => x.name), ...(sh.papers ? [sh.papers.from === 'epmc' ? 'Europe PMCの論文' : 'arXivの論文'] : [])].join('、')}</small>}
+          </Toggle>
+        ))}
+        <p className="note">論文は6時間ごとに見に行きます。</p>
+      </section>
+
+      <AiPanel />
+
+      <section className="panel">
         <h2>Googleニュース</h2>
         <Choice label="使い方" value={s.google} onChange={(google) => set({ google })}
           options={[['fill', '足りない時だけ'], ['always', 'いつも'], ['off', '使わない']]} />
@@ -78,7 +97,7 @@ export function SettingsScreen() {
       </section>
 
       <section className="panel">
-        <h2>端末内のAI</h2>
+        <h2>端末の中で動くAI</h2>
         <Toggle on={s.learn} label="好みを学習する" onChange={(learn) => set({ learn })}>
           <small>{!s.learn ? 'オフ' : taste.ready ? '学習した好みを並び順に使っています'
             : `「興味ある」はあと${Math.max(0, NEED_EACH - taste.likes)}件、「ない」はあと${Math.max(0, NEED_EACH - taste.dislikes)}件で使い始めます`}</small>
@@ -103,11 +122,58 @@ export function SettingsScreen() {
         </div>
         <input ref={file} type="file" accept="application/json,.json" hidden aria-label="バックアップのファイル" onChange={(e) => void restore(e.target.files?.[0])} />
         <button className="btn danger wide" onClick={() => {
-          if (confirm('トピック、保存した記事、記録をすべて消しますか？元に戻せません。')) void f.attempt(eraseAll, 'すべて消しました');
+          if (confirm('トピック、保存した記事、用語メモ、記録をすべて消しますか？元に戻せません。')) void f.attempt(eraseAll, 'すべて消しました');
         }}>すべてのデータを消す</button>
       </section>
       <p className="version">NEWS速報くん V{__APP_VERSION__}</p>
     </>
+  );
+}
+
+function AiPanel() {
+  const f = useFeed();
+  const saved = useLiveQuery(getPass);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const connect = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const ok = await f.attempt(async () => {
+      await askAi({ task: 'check' }, text);
+      await setPass(text);
+    }, 'AIを使えるようになりました');
+    if (ok) setText('');
+    setBusy(false);
+  };
+  const listen = async () => {
+    setBusy(true);
+    await f.attempt(async () => {
+      const url = URL.createObjectURL(await makeVoice('おはようございます。今朝も元気にいきましょう。まずは、気になるニュースからです。', f.settings.voice));
+      const el = new Audio(url);
+      el.onended = () => URL.revokeObjectURL(url);
+      await el.play();
+    });
+    setBusy(false);
+  };
+  return (
+    <section className="panel">
+      <h2>要約・用語・ラジオのAI</h2>
+      {saved ? (
+        <>
+          <p className="line"><span>合言葉は登録済み</span><button className="btn small" onClick={() => void f.attempt(() => setPass(''), '合言葉を外しました')}>外す</button></p>
+          <Choice label="ラジオの声" value={f.settings.voice} onChange={(voice) => void f.attempt(() => patchSettings({ voice }))}
+            options={VOICES.map((v) => [v.id, v.name])} />
+          <button className="btn" disabled={busy} onClick={() => void listen()}>{busy ? '声を作っています' : '声を試し聞きする'}</button>
+        </>
+      ) : (
+        <form className="add-row" onSubmit={connect}>
+          <input type="password" value={text} onChange={(e) => setText(e.target.value)} placeholder="AIの合言葉" aria-label="AIの合言葉" autoComplete="off" />
+          <button className="btn primary" disabled={!text || busy}>{busy ? '確認中' : '登録'}</button>
+        </form>
+      )}
+      <p className="note">Vercelの APP_PASSCODE に決めた合言葉です。要約する論文、調べる言葉と前後の文、番組で読む記事がGoogleのGeminiに送られます。無料枠では、Googleの製品改善に使われます。好みや読んだ記録は送りません。</p>
+    </section>
   );
 }
 

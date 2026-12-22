@@ -1,4 +1,4 @@
-# NEWS速報くん V7
+# NEWS速報くん V8
 
 3つのトピックを円で重ねて、交わる場所のニュースを探すアプリ。
 
@@ -10,7 +10,14 @@ npm run dev      # 開発用に動かす（ニュースの取得も動く）
 npm run check    # 書き方の点検・自動テスト・組み立てをまとめて行う
 ```
 
-Vercel に置くとそのまま動く。環境変数やAPIキーは使わない。
+Vercel に置くとそのまま動く。論文の要約・用語の説明・AIの声のラジオを使う時だけ、環境変数を2つ入れて公開し直す。
+
+| 名前 | 中身 |
+|---|---|
+| `GEMINI_API_KEY` | Google AI Studio で作ったキー |
+| `APP_PASSCODE` | 自分で決めた合言葉（8文字以上）。アプリの設定で1回入れる |
+
+入れない時は、ラジオは端末の声で読み、用語メモは手書きで使える。
 
 ## 仕組み
 
@@ -18,6 +25,9 @@ Vercel に置くとそのまま動く。環境変数やAPIキーは使わない�
 |---|---|
 | `shared/sources.ts` | 配信元の一覧（入れていない配信元とその理由も書いてある） |
 | `api/feed.ts` | 配信元からRSSを取るサーバー側の処理（Vercel Functions） |
+| `shared/shelves.ts` | 海外デスクの棚（分野ごとの海外メディアと論文の探し方） |
+| `api/papers.ts` | 論文を取る（Europe PMC・arXiv） |
+| `api/ai.ts` `api/voice.ts` | 要約・用語・翻訳・ラジオ原稿と、音声（Gemini） |
 | `api/_lib/safeFetch.ts` | 利用者が足したURLで内部のサーバーへ行かせない安全確認 |
 | `api/_lib/parseFeed.ts` | RSS 1.0 / 2.0 / Atom の読み取り |
 | `src/lib/rank.ts` | 当てはまりの判定と採点 |
@@ -26,6 +36,9 @@ Vercel に置くとそのまま動く。環境変数やAPIキーは使わない�
 | `src/lib/morning.ts` | 朝（4〜11時）だけ出す「昨日から増えた記事」 |
 | `src/lib/digest.ts` | 要点選びと、トピックの候補 |
 | `src/lib/deviceAi.ts` | パソコン版Chrome・Edgeに入っている要約AI |
+| `src/lib/translate.ts` | Chromeに入っている翻訳で日本語にする |
+| `src/lib/radio.ts` | 番組で読む記事を選び、原稿と音声を用意する |
+| `src/lib/terms.ts` | 用語メモ |
 | `src/lib/db.ts` | 端末内の保存（IndexedDB）と旧版からの引き継ぎ |
 | `src/ui` `src/screens` | 画面 |
 

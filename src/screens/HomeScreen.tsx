@@ -8,6 +8,7 @@ import type { Story } from '../lib/rank';
 import { aiState, summarizeStories } from '../lib/deviceAi';
 import { Morning } from '../ui/Morning';
 import { inFocus, type Focus } from '../ui/focus';
+import { RadioButton } from '../ui/RadioBar';
 import { SlotRings } from '../ui/SlotRings';
 import { StoryCard } from '../ui/StoryCard';
 import { clock } from '../ui/time';
@@ -144,7 +145,7 @@ function Digest({ stories }: { stories: Story[] }) {
 
   return (
     <section className="digest">
-      <h2>今日の要点</h2>
+      <div className="morning-head"><h2>今日の要点</h2><RadioButton /></div>
       {out ? (
         <>
           <ul className="points">{out.map((l) => <li key={l}>{l}</li>)}</ul>

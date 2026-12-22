@@ -6,6 +6,10 @@ export interface FeedItem {
   excerpt: string | null;
   publishedAt: number | null;
   image: string | null;
+  /** 論文だけ */
+  authors?: string;
+  /** 論文だけ：専門家の審査（査読）を受ける前のもの */
+  preprint?: boolean;
 }
 
 export interface FeedResponse {
@@ -15,4 +19,44 @@ export interface FeedResponse {
 
 export interface FeedError {
   error: string;
+}
+
+export interface PaperSummary {
+  did: string;
+  found: string;
+  caution: string;
+}
+
+export interface TermAnswer {
+  reading: string;
+  short: string;
+  detail: string;
+}
+
+export interface RadioItem {
+  title: string;
+  excerpt: string | null;
+  source: string;
+  kind: 'home' | 'overseas' | 'paper';
+  preprint?: boolean;
+}
+
+export interface RadioPart {
+  heading: string;
+  text: string;
+}
+
+export type AiTask =
+  | { task: 'check' }
+  | { task: 'paper'; title: string; abstract: string }
+  | { task: 'term'; word: string; context: string }
+  | { task: 'translate'; items: { title: string; excerpt: string | null }[] }
+  | { task: 'radio'; greeting: string; items: RadioItem[] };
+
+export interface AiResults {
+  check: { ok: true };
+  paper: PaperSummary;
+  term: TermAnswer;
+  translate: { items: { title: string; excerpt: string | null }[] };
+  radio: { parts: RadioPart[] };
 }

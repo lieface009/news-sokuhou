@@ -2,6 +2,7 @@ const hm = new Intl.DateTimeFormat('ja-JP', { hour: '2-digit', minute: '2-digit'
 const full = new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const md = new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric' });
 
+export const dayOnly = (t: number) => new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' }).format(t);
 export const clock = (t: number) => hm.format(t);
 export const fullTime = (t: number | null) => (t == null ? '公開時刻は不明' : full.format(t));
 

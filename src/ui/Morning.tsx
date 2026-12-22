@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { closeMorning } from '../lib/morning';
 import type { Story } from '../lib/rank';
 import { ago } from './time';
+import { RadioButton } from './RadioBar';
 import { useFeed } from './useFeed';
 
 const FIRST = 5;
@@ -16,6 +17,7 @@ export function Morning({ stories }: { stories: Story[] }) {
         <h2>昨日から増えた記事 {stories.length}件</h2>
         <button className="icon-btn" aria-label="今朝の新着を閉じる" onClick={() => void attempt(closeMorning)}><X size={20} /></button>
       </div>
+      <RadioButton label="ラジオで聞く" />
       <ol>
         {stories.slice(0, all ? undefined : FIRST).map((s) => (
           <li key={s.id}>

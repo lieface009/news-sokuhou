@@ -39,6 +39,7 @@ export function stripHtml(html: string): string {
   return decode(
     html
       .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<\/h\d>/gi, '：') // 論文の概要の小見出し
       .replace(/<br\s*\/?>|<\/p>/gi, ' ')
       .replace(/<[^>]*>/g, ''),
   )
@@ -47,12 +48,12 @@ export function stripHtml(html: string): string {
 }
 
 function excerptOf(html: string, title: string): string | null {
-  const plain = stripHtml(html).replace(/(続きを読む|Read more)[.…。\s]*$/i, '').trim();
+  const plain = stripHtml(html).replace(/(続きを読む|Read more|Continue reading|\[…\]|\[\.\.\.\])[.…。→\s]*$/i, '').replace(/The post .{1,300} appeared first on .{1,100}$/, '').trim();
   if (plain.length < 10 || plain === title) return null;
   return plain.length > 240 ? `${plain.slice(0, 239)}…` : plain;
 }
 
-function httpUrl(raw: string, base?: string): string | null {
+export function httpUrl(raw: string, base?: string): string | null {
   try {
     const u = new URL(raw, base);
     return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null;
@@ -61,7 +62,7 @@ function httpUrl(raw: string, base?: string): string | null {
   }
 }
 
-function dateOf(...raws: string[]): number | null {
+export function dateOf(...raws: string[]): number | null {
   for (const raw of raws) {
     if (!raw) continue;
     // 時差の書かれていない日時は日本時間とみなす
@@ -148,4 +149,19 @@ export function parseFeed(xml: string, sourceName?: string): FeedResponse {
     });
   }
   return { title: feedTitle, items };
+}
+
+/** arXiv の検索結果（Atom）。概要と著者を全部取る */
+export function parseArxiv(xml: string): FeedItem[] {
+  const feed = (parser.parse(xml) as Node).feed as Node | undefined;
+  if (!feed) throw new Error('RSSとして読めませんでした');
+  return (list(feed.entry) as Node[]).flatMap((it) => {
+    const title = stripHtml(text(it.title)), url = httpUrl(atomLink(it.link) || text(it.id));
+    if (!title || !url || title === 'Error') return [];
+    return [{
+      title, url: url.replace(/^http:/, 'https:'), source: 'arXiv', excerpt: stripHtml(text(it.summary)).slice(0, 4000) || null,
+      publishedAt: dateOf(text(it.published)), image: null, preprint: true,
+      authors: list(it.author).map((a) => text((a as Node).name)).filter(Boolean).slice(0, 6).join(', '),
+    }];
+  });
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { db } from '../lib/db';
@@ -32,7 +33,8 @@ export function HistoryScreen() {
 
   return (
     <>
-      <header className="head"><div><h1>インテリジェンス・シート</h1><p>読んだ記事と、追ったトピックの記録</p></div></header>
+      <header className="head"><div><h1>インテリジェンス・シート</h1><p>読んだ記事と、追ったトピックの記録</p></div>
+        <Link className="btn small" to="/favorites">保存へ戻る</Link></header>
       <section className="cal">
         <div className="cal-head">
           <button className="icon-btn" onClick={() => move(-1)} aria-label="前の月"><ChevronLeft size={22} /></button>

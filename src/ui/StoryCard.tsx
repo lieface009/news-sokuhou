@@ -1,6 +1,7 @@
 import { Bookmark } from 'lucide-react';
 import type { Story } from '../lib/rank';
 import { toggleSaved } from '../lib/actions';
+import { untranslated } from '../lib/translate';
 import { Signal } from './Signal';
 import { ago } from './time';
 import { useFeed } from './useFeed';
@@ -13,7 +14,7 @@ export function StoryCard({ story, big }: { story: Story; big?: boolean }) {
 
   const save = () => {
     const kept = story.members.find((m) => saved.has(m.id)) ?? lead;
-    return attempt(() => toggleSaved(kept), isSaved ? '保存を取り消しました' : '保存しました');
+    return attempt(() => toggleSaved(untranslated(kept)), isSaved ? '保存を取り消しました' : '保存しました');
   };
 
   return (
@@ -25,7 +26,7 @@ export function StoryCard({ story, big }: { story: Story; big?: boolean }) {
         </h3>
         {big && lead.excerpt && <p className="card-excerpt">{lead.excerpt}</p>}
         <p className="card-meta">
-          <span>{lead.source}{story.outlets.length > 1 && ` ほか${story.outlets.length - 1}社`}</span>
+          <span>{lead.lang === 'en' && '海外・'}{lead.source}{story.outlets.length > 1 && ` ほか${story.outlets.length - 1}社`}</span>
           <time>{ago(story.at, now)}</time>
           {isRead && <span>既読</span>}
         </p>

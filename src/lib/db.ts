@@ -1,4 +1,6 @@
 import Dexie, { type Table } from 'dexie';
+import type { PaperSummary, RadioPart, TermAnswer } from '../../shared/types';
+import type { VoiceId } from '../../shared/voices';
 
 export type Priority = 'high' | 'normal' | 'low';
 
@@ -23,6 +25,47 @@ export interface Article {
   fetchedAt: number;
   /** Google検索で見つけた記事なら、その検索に使ったトピックのid */
   foundBy: string[];
+  /** 海外デスクの記事だけ。外国語の記事は en */
+  lang?: 'en';
+  kind?: 'paper';
+  shelves?: string[];
+  authors?: string;
+  preprint?: boolean;
+  /** 日本語に直して表示している時の、元の見出しと紹介文 */
+  original?: { title: string; excerpt: string | null };
+}
+
+/** 日本語訳。記事を取り直しても消えないように、記事とは別に持つ */
+export interface Ja {
+  id: string;
+  title: string;
+  /** undefined は、まだ紹介文を訳していない */
+  excerpt?: string | null;
+  by: 'device' | 'gemini';
+}
+
+export interface PaperNote extends PaperSummary {
+  id: string;
+  at: number;
+}
+
+export interface Term extends TermAnswer {
+  id: string;
+  word: string;
+  /** 自分で書いたメモ */
+  memo: string;
+  from: { title: string; url: string } | null;
+  byAi: boolean;
+  at: number;
+}
+
+export interface RadioShow {
+  day: string;
+  voice: string;
+  parts: RadioPart[];
+  items: { id: string; title: string; source: string }[];
+  audio: (Blob | null)[];
+  at: number;
 }
 
 export interface Saved {
@@ -68,6 +111,8 @@ export interface Settings {
   keepDays: number;
   refreshMin: number;
   learn: boolean;
+  shelves: Record<string, boolean>;
+  voice: VoiceId;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -77,6 +122,8 @@ export const DEFAULT_SETTINGS: Settings = {
   keepDays: 7,
   refreshMin: 15,
   learn: true,
+  shelves: {},
+  voice: 'Sadachbia',
 };
 
 interface Kv {
@@ -92,6 +139,10 @@ export class AppDatabase extends Dexie {
   logs!: Table<DayLog, string>;
   feedback!: Table<Feedback, string>;
   kv!: Table<Kv, string>;
+  ja!: Table<Ja, string>;
+  notes!: Table<PaperNote, string>;
+  terms!: Table<Term, string>;
+  radio!: Table<RadioShow, string>;
 
   constructor(name = 'NewsSokuhoDB') {
     super(name);
@@ -146,6 +197,8 @@ export class AppDatabase extends Dexie {
     this.version(3).stores({
       users: null, keywords: null, newsItems: null, keywordNews: null, favorites: null, calendarEntries: null,
     });
+    // V8：海外デスク・用語メモ・ラジオ
+    this.version(4).stores({ ja: 'id', notes: 'id', terms: 'id, at', radio: 'day' });
   }
 }
 

@@ -3,11 +3,14 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Bookmark, ExternalLink, Share2, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { markRead, setInterest, toggleSaved } from '../lib/actions';
 import type { Article } from '../lib/db';
+import { untranslated } from '../lib/translate';
 import { keySentences } from '../lib/digest';
 import { buildStories, type Hit } from '../lib/rank';
 import { trainTaste } from '../lib/taste';
+import { PaperBlock } from './PaperBlock';
 import { Signal } from './Signal';
-import { ago, fullTime } from './time';
+import { TermLookup } from './TermLookup';
+import { ago, dayOnly, fullTime } from './time';
 import { useFeed } from './useFeed';
 
 const WHERE: Record<Hit['where'], string> = {
@@ -19,7 +22,7 @@ const NO_TASTE = trainTaste([]);
 export function StorySheet() {
   const [params, setParams] = useSearchParams();
   const id = params.get('story');
-  const { stories, articles, saved, now, ready } = useFeed();
+  const { stories, articles, saved, now, ready, inJa } = useFeed();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -28,9 +31,9 @@ export function StorySheet() {
     const found = stories.find((s) => s.members.some((m) => m.id === id));
     if (found) return found;
     // スロットの外の記事や、保存だけ残っている記事
-    const one = articles.find((a) => a.id === id) ?? saved.get(id)?.article;
+    const one = articles.find((a) => a.id === id) ?? (saved.has(id) ? inJa(saved.get(id)!.article) : undefined);
     return one ? buildStories([one], [], NO_TASTE, now)[0] : null;
-  }, [id, stories, articles, saved, now]);
+  }, [id, stories, articles, saved, now, inJa]);
 
   const close = () => {
     if ((location.state as { fromApp?: boolean } | null)?.fromApp) return navigate(-1);
@@ -92,19 +95,27 @@ function Detail({ story, opened: a }: { story: ReturnType<typeof buildStories>[n
 
   return (
     <>
-      <div className="sheet-pic"><Signal image={a.image} slots={story.hits.map((h) => h.slot)} seed={a.id} /></div>
+      {a.kind === 'paper' ? <div className="sheet-gap" />
+        : <div className="sheet-pic"><Signal image={a.image} slots={story.hits.map((h) => h.slot)} seed={a.id} /></div>}
       <div className="sheet-body">
         <h2>{a.title}</h2>
-        <p className="card-meta"><span>{a.source}</span><time>{fullTime(a.publishedAt)}</time></p>
+        <p className="card-meta"><span>{a.source}</span><time>{a.kind === 'paper' && a.publishedAt ? dayOnly(a.publishedAt) : fullTime(a.publishedAt)}</time></p>
+        {a.authors && <p className="note">{a.authors}</p>}
+        {a.kind === 'paper' && <PaperBlock article={a} />}
         {a.excerpt
           ? <p className="sheet-text">{a.excerpt}</p>
           : <p className="note">この記事は見出しだけが配信されています。内容は配信元で読めます。</p>}
+
+        {a.original && (
+          <details className="orig"><summary>原文を見る</summary><p lang="en"><b>{a.original.title}</b></p>{a.original.excerpt && <p lang="en">{a.original.excerpt}</p>}</details>
+        )}
+        <TermLookup text={`${a.title}\n${a.excerpt ?? ''}`} from={{ title: a.title, url: a.url }} />
 
         <a className="btn primary wide" href={a.url} target="_blank" rel="noopener noreferrer" onClick={() => void attempt(() => markRead(a))}>
           {a.source}で読む <ExternalLink size={18} aria-hidden />
         </a>
         <div className="row-btns">
-          <button className="btn" aria-pressed={!!kept} onClick={() => attempt(() => toggleSaved(kept ?? a), kept ? '保存を取り消しました' : '保存しました')}>
+          <button className="btn" aria-pressed={!!kept} onClick={() => attempt(() => toggleSaved(untranslated(kept ?? a)), kept ? '保存を取り消しました' : '保存しました')}>
             <Bookmark size={18} fill={kept ? 'currentColor' : 'none'} aria-hidden /> {kept ? '保存済み' : '保存'}
           </button>
           <button className="btn" onClick={share}><Share2 size={18} aria-hidden /> 共有</button>

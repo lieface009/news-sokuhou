@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSearchParams } from 'react-router-dom';
-import { DEFAULT_SETTINGS, db, getSettings } from '../lib/db';
+import { DEFAULT_SETTINGS, db, getSettings, type Article, type Ja } from '../lib/db';
 import { morningStories, recordVisit, type Visit } from '../lib/morning';
 import { buildStories } from '../lib/rank';
-import { refresh, type SourceStatus } from '../lib/refresh';
+import { refresh, shelfOn, type SourceStatus } from '../lib/refresh';
+import { SHELVES } from '../../shared/shelves';
+import { inJapanese, openTranslator, translateOnDevice, translatorState, type TranslatorState } from '../lib/translate';
 import { trainTaste } from '../lib/taste';
 import { FeedContext, type FeedState } from './useFeed';
 
@@ -12,7 +14,9 @@ const byId = <T extends { id: string }>(rows: T[] | undefined) => new Map((rows 
 
 export function FeedProvider({ children }: { children: ReactNode }) {
   const topics = useLiveQuery(() => db.topics.toArray().then((t) => t.sort((a, b) => a.createdAt - b.createdAt)));
-  const articles = useLiveQuery(() => db.articles.toArray());
+  const rawArticles = useLiveQuery(() => db.articles.toArray());
+  const jaRows = useLiveQuery(() => db.ja.toArray());
+  const terms = useLiveQuery(() => db.terms.orderBy('at').reverse().toArray());
   const savedRows = useLiveQuery(() => db.saved.toArray());
   const readRows = useLiveQuery(() => db.reads.toArray());
   const feedbackRows = useLiveQuery(() => db.feedback.toArray());
@@ -27,7 +31,11 @@ export function FeedProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<{ text: string; key: number } | null>(null);
   const [, setParams] = useSearchParams();
 
-  const ready = !!(topics && articles && savedRows && readRows && feedbackRows && settings && statuses) && lastFetch !== undefined;
+  const ja = useMemo(() => byId(jaRows), [jaRows]);
+  const inJa = useCallback((a: Article) => inJapanese(a, ja.get(a.id)), [ja]);
+  const articles = useMemo(() => rawArticles?.map(inJa), [rawArticles, inJa]);
+
+  const ready = !!(topics && articles && jaRows && terms && savedRows && readRows && feedbackRows && settings && statuses) && lastFetch !== undefined;
 
   const toast = useCallback((text: string) => setMessage({ text, key: Date.now() }), []);
   // 記事の詳細を開いていても、その上に出す
@@ -53,10 +61,10 @@ export function FeedProvider({ children }: { children: ReactNode }) {
     }
   }, [toast]);
 
-  const load = useCallback(async (quiet: boolean) => {
+  const load = useCallback(async (quiet: boolean, again = false) => {
     setLoading(true);
     try {
-      const r = await refresh();
+      const r = await refresh(again);
       const failed = r.statuses.filter((s) => !s.ok).length;
       if (r.statuses.length === 0) {
         if (!quiet) toast('配信元がすべてオフです。設定で選んでください');
@@ -99,8 +107,10 @@ export function FeedProvider({ children }: { children: ReactNode }) {
     };
   }, [ready, interval, lastFetch, load]);
 
-  // スロットの中身が変わったら、その話題を取りに行く
-  const slotKey = topics?.filter((t) => t.slot != null).map((t) => `${t.id}:${t.text}`).sort().join('|');
+  // スロットの中身や棚が変わったら、その分を取りに行く
+  const shelves = useMemo(() => new Set(settings ? SHELVES.filter((s) => shelfOn(s, settings)).map((s) => s.id) : []), [settings]);
+  const slotKey = topics && settings
+    ? [...topics.filter((t) => t.slot != null).map((t) => `${t.id}:${t.text}`), ...shelves].sort().join('|') : undefined;
   const prevSlots = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (slotKey === undefined) return;
@@ -109,7 +119,7 @@ export function FeedProvider({ children }: { children: ReactNode }) {
     if (before === undefined) return;
     const had = new Set(before.split('|'));
     if (!slotKey.split('|').some((k) => k && !had.has(k))) return;
-    const t = setTimeout(() => void load(true), 700);
+    const t = setTimeout(() => void load(true, true), 700);
     return () => clearTimeout(t);
   }, [slotKey, load]);
 
@@ -117,12 +127,48 @@ export function FeedProvider({ children }: { children: ReactNode }) {
   const taste = useMemo(() => trainTaste(learn ? (feedbackRows ?? []) : []), [feedbackRows, learn]);
   const slots = useMemo(() => [0, 1, 2].map((i) => topics?.find((t) => t.slot === i) ?? null), [topics]);
   const stories = useMemo(
-    () => buildStories(articles ?? [], slots.filter((t) => t !== null), taste, now),
+    () => {
+      const on = slots.filter((t) => t !== null);
+      // スロットが空の時は国内の記事だけ。論文は海外デスクで見せる
+      return buildStories((articles ?? []).filter((a) => a.kind !== 'paper' && (on.length > 0 || a.lang !== 'en')), on, taste, now);
+    },
     [articles, slots, taste, now],
   );
 
   const reads = useMemo(() => byId(readRows), [readRows]);
   const morning = useMemo(() => morningStories(stories, visit ?? null, (id) => reads.has(id), now), [stories, visit, reads, now]);
+
+  const overseas = useMemo(
+    () => (articles ?? []).filter((a) => a.lang === 'en' && a.shelves?.some((s) => shelves.has(s) || s === 'search')),
+    [articles, shelves],
+  );
+
+  // 端末内の翻訳が使えるなら、新しい記事から順に、裏で少しずつ日本語にする
+  const [translator, setTranslator] = useState<TranslatorState>('none');
+  useEffect(() => { void translatorState().then(setTranslator); }, []);
+  const translating = useRef(false);
+  useEffect(() => {
+    if (translator !== 'ready' || translating.current) return;
+    const todo = overseas.filter((a) => !ja.has(a.id))
+      .sort((a, b) => (b.publishedAt ?? b.fetchedAt) - (a.publishedAt ?? a.fetchedAt)).slice(0, 8);
+    if (!todo.length) return;
+    translating.current = true;
+    void (async () => {
+      const done: Ja[] = [];
+      try {
+        for (const a of todo) done.push(await translateOnDevice(a, false));
+      } catch {
+        setTranslator('none'); // 途中で使えなくなったら、原文のまま見せる
+      } finally {
+        translating.current = false;
+        if (done.length) await db.ja.bulkPut(done).catch(() => {});
+      }
+    })();
+  }, [translator, overseas, ja]);
+  const startTranslator = useCallback(async (onProgress: (ratio: number) => void) => {
+    await openTranslator('en-ja', onProgress);
+    setTranslator('ready');
+  }, []);
 
   const open = useCallback((id: string) => setParams((p) => {
     const next = new URLSearchParams(p);
@@ -131,7 +177,7 @@ export function FeedProvider({ children }: { children: ReactNode }) {
   }, { state: { fromApp: true } }), [setParams]);
 
   const value: FeedState = {
-    ready, topics: topics ?? [], slots, articles: articles ?? [],
+    ready, topics: topics ?? [], slots, articles: articles ?? [], overseas, terms: terms ?? [], translator, startTranslator, inJa,
     saved: useMemo(() => byId(savedRows), [savedRows]),
     reads,
     feedback: useMemo(() => byId(feedbackRows), [feedbackRows]),

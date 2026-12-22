@@ -3,17 +3,24 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
-/** 開発中（npm run dev）も、本番と同じ /api/feed を動かす */
+/** 開発中（npm run dev）も、本番と同じ /api を動かす */
 function devApi(): Plugin {
   return {
     name: 'dev-api',
     configureServer(server) {
-      server.middlewares.use('/api/feed', async (req: IncomingMessage, res: ServerResponse) => {
-        const { GET } = await server.ssrLoadModule('/api/feed.ts')
-        const out: Response = await GET(new Request(new URL((req as IncomingMessage & { originalUrl?: string }).originalUrl ?? '/', 'http://localhost')))
-        res.writeHead(out.status, Object.fromEntries(out.headers))
-        res.end(await out.text())
-      })
+      for (const name of ['feed', 'papers', 'ai', 'voice']) {
+        server.middlewares.use(`/api/${name}`, async (req: IncomingMessage & { originalUrl?: string }, res: ServerResponse) => {
+          const mod = await server.ssrLoadModule(`/api/${name}.ts`)
+          const handler = mod[req.method ?? 'GET'] as ((r: Request) => Promise<Response>) | undefined
+          if (!handler) return res.writeHead(405).end()
+          const chunks: Buffer[] = []
+          for await (const c of req) chunks.push(c as Buffer)
+          const body = req.method === 'POST' ? Buffer.concat(chunks).toString() : undefined
+          const out = await handler(new Request(new URL(req.originalUrl ?? '/', 'http://localhost'), { method: req.method, body }))
+          res.writeHead(out.status, Object.fromEntries(out.headers))
+          res.end(Buffer.from(await out.arrayBuffer()))
+        })
+      }
     },
   }
 }
