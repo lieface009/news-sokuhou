@@ -50,7 +50,7 @@ export const SHELVES: Shelf[] = [
     ],
     papers: { from: 'epmc', query: inTitle(
       'synthetic biology, metabolic engineering, enzyme engineering, protein engineering, directed evolution, cell factory, cell factories, precision fermentation, cultivated meat, cultured meat, biomanufacturing, bioprocess, genome editing, gene editing, base editing, biocatalysis, microbial production',
-      'cancer, tumor, tumour, carcinoma, patients, retinitis, SARS-CoV-2, surgery',
+      'cancer, tumor, tumour, carcinoma, patients, retinitis, SARS-CoV-2, surgery, sickle cell, thalassemia, diabetes',
     ) },
   },
   {
@@ -62,7 +62,7 @@ export const SHELVES: Shelf[] = [
     ],
     papers: { from: 'epmc', query: inTitle(
       'fermented, plant-based, plant protein, plant proteins, alternative protein, alternative proteins, meat analogue, meat analogues, flavor, flavour, aroma, umami, sweetener, sweeteners, food processing, food packaging, food safety, food preservation, shelf life, functional food, functional foods, dietary fiber, edible insects',
-      'insecurity, depressive, depression, tobacco, advertising, cancer, patients',
+      'insecurity, depressive, depression, tobacco, nicotine, endoscopic, fertilizer, rumen, advertising, cancer, patients',
     ) },
   },
   {
@@ -73,7 +73,7 @@ export const SHELVES: Shelf[] = [
     ],
     papers: { from: 'epmc', query: inTitle(
       'beverage, beverages, coffee, tea, matcha, juice, kombucha, kefir, cocoa, oat milk, soft drinks',
-      'advertising, wastewater, electrochemical, hysterectomy, patients, supercapacitor, coffee ring',
+      'advertising, wastewater, electrochemical, hysterectomy, inpatient, patients, topical, tea tree, supercapacitor, coffee ring',
     ) },
   },
   {
@@ -84,7 +84,7 @@ export const SHELVES: Shelf[] = [
     ],
     papers: { from: 'epmc', query: inTitle(
       'wine, wines, winemaking, winery, beer, beers, brewing yeast, brewing yeasts, brewers, hops, sake yeast, sake brewing, japanese sake, rice wine, huangjiu, shochu, awamori, koji, whisky, whiskey, baijiu, distilled spirits, cider, mead',
-      'port-wine, port wine, stain, beer-lambert, cancer, patients',
+      'port-wine, port wine, stain, beer-lambert, intraocular, implant, virus, cancer, patients',
     ) },
   },
   {
@@ -118,7 +118,7 @@ export const SHELVES: Shelf[] = [
     feeds: [{ id: 'sd-earth', name: 'ScienceDaily 環境', url: `${SD}/earth_climate.xml` }],
     papers: { from: 'epmc', query: inTitle(
       'climate change, biodiversity, ecosystem, ecosystems',
-      'cancer, disease, diseases, medications, mental health',
+      'cancer, disease, diseases, medications, mental health, supplier',
     ) },
   },
   {

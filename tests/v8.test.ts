@@ -32,7 +32,7 @@ describe('棚と論文', () => {
     const r = parseEpmc(JSON.stringify({ resultList: { result: [
       { id: '1', source: 'MED', title: 'Koji &lt;i&gt;fermentation&lt;/i&gt; of <b>soy</b>.', authorString: 'A B, C D.', journalInfo: { journal: { title: 'Food Chem' } }, abstractText: '<h4>Background</h4>Soy is common.', firstPublicationDate: '2026-12-20' },
       { id: 'PPR9', source: 'PPR', title: 'Yeast', abstractText: 'x', firstPublicationDate: '2026-12-19' },
-      { id: '3', source: 'MED', title: 'Correction: Koji', abstractText: 'x' }, { title: 'idなし' },
+      { id: '3', source: 'MED', title: 'Correction: Koji', abstractText: 'x' }, { title: 'idなし' }, { id: 'PPR10', source: 'PPR', title: 'yeast.', abstractText: 'x' },
     ] } }));
     expect(r).toHaveLength(2);
     expect(r[0]).toMatchObject({ title: 'Koji fermentation of soy', source: 'Food Chem', excerpt: 'Background：Soy is common.', url: 'https://europepmc.org/article/MED/1', preprint: false, publishedAt: Date.UTC(2026, 11, 20) });

@@ -35,12 +35,14 @@ const NOT_RESEARCH = /^(author |publisher )?(correction|erratum|corrigendum|retr
 
 export function parseEpmc(raw: string): FeedItem[] {
   const data = JSON.parse(raw) as { resultList?: { result?: Record<string, unknown>[] } };
+  const seen = new Set<string>(); // 同じ論文の改訂版などが並ぶのを防ぐ
   return (data.resultList?.result ?? []).flatMap((r) => {
     const s = (v: unknown) => (typeof v === 'string' ? v : '');
     // 題や概要の飾りタグは、文字参照（&lt;i&gt;）の形で来ることがあるので、先に戻してから外す
     const plain = (v: unknown) => stripHtml(decode(s(v)));
     const title = plain(r.title).replace(/\.$/, '');
-    if (!title || !s(r.source) || !s(r.id) || NOT_RESEARCH.test(title)) return [];
+    if (!title || !s(r.source) || !s(r.id) || NOT_RESEARCH.test(title) || seen.has(title.toLowerCase())) return [];
+    seen.add(title.toLowerCase());
     const journal = (r.journalInfo as { journal?: { title?: string } } | undefined)?.journal?.title;
     const preprint = r.source === 'PPR';
     return [{
