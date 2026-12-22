@@ -316,3 +316,7 @@ input::placeholder { color: #8490a8; opacity: 1; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 .head:has(.btn) { flex-wrap: wrap; }
+.pass { position: relative; flex: 1; min-width: 0; }
+.pass input { padding-right: 48px !important; }
+.pass .icon-btn { position: absolute; right: 1px; top: 1px; }
+.pass .icon-btn[aria-pressed='true'] { color: var(--s0); }

@@ -28,7 +28,7 @@ function devApi(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   build: { assetsInlineLimit: 0 }, // 細かい文字ファイルをCSSに埋め込まない
-  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '7') },
+  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '8'), __BUILT_AT__: Date.now() },
   plugins: [
     react(),
     devApi(),

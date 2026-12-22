@@ -3,13 +3,15 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { SHELVES } from '../../shared/shelves';
 import { SOURCES } from '../../shared/sources';
 import { VOICES } from '../../shared/voices';
-import { askAi, getPass, makeVoice, setPass, setupProblem } from '../lib/ai';
+import { looksLikeKey, tidyPass } from '../../shared/pass';
+import { Eye, EyeOff, Volume2 } from 'lucide-react';
+import { AiFail, askAi, getPass, makeVoice, setPass, setupProblem } from '../lib/ai';
 import { eraseAll, exportData, importData } from '../lib/actions';
 import { aiState } from '../lib/deviceAi';
 import { db, patchSettings, type Settings } from '../lib/db';
 import { fetchFeed, shelfOn } from '../lib/refresh';
 import { NEED_EACH } from '../lib/taste';
-import { clock } from '../ui/time';
+import { clock, fullTime } from '../ui/time';
 import { useAsync } from '../ui/useAsync';
 import { useFeed } from '../ui/useFeed';
 
@@ -49,6 +51,8 @@ export function SettingsScreen() {
     <>
       <header className="head"><div><h1>システム設定</h1><p>設定も記録も、この端末の中だけに保存されます</p></div></header>
 
+      <AiPanel />
+
       <section className="panel">
         <h2>配信元</h2>
         {SOURCES.map((src) => (
@@ -76,8 +80,6 @@ export function SettingsScreen() {
         ))}
         <p className="note">論文は6時間ごとに見に行きます。</p>
       </section>
-
-      <AiPanel />
 
       <section className="panel">
         <h2>Googleニュース</h2>
@@ -125,7 +127,7 @@ export function SettingsScreen() {
           if (confirm('トピック、保存した記事、用語メモ、記録をすべて消しますか？元に戻せません。')) void f.attempt(eraseAll, 'すべて消しました');
         }}>すべてのデータを消す</button>
       </section>
-      <p className="version">NEWS速報くん V{__APP_VERSION__}</p>
+      <p className="version">NEWS速報くん V{__APP_VERSION__}（{fullTime(__BUILT_AT__)}に作成）</p>
     </>
   );
 }
@@ -135,45 +137,68 @@ function AiPanel() {
   const saved = useLiveQuery(getPass);
   const problem = useAsync(setupProblem, null);
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState(false);
+  const [wrong, setWrong] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'pass' | 'voice' | null>(null);
 
   const connect = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    const ok = await f.attempt(async () => {
-      await askAi({ task: 'check' }, text);
-      await setPass(text);
-    }, 'AIを使えるようになりました');
-    if (ok) setText('');
-    setBusy(false);
+    setWrong(null);
+    // キーを間違って貼った時は、送らずに知らせる
+    if (looksLikeKey(text)) return setWrong('これはGeminiのAPIキーのようです。ここには、APP_PASSCODEに決めた合言葉を入れてください。');
+    setBusy('pass');
+    try {
+      const pass = tidyPass(text);
+      await askAi({ task: 'check' }, pass);
+      await setPass(pass);
+      setText('');
+      f.toast('AIを使えるようになりました');
+    } catch (err) {
+      setWrong(!(err instanceof Error) || !/[ぁ-ん]/.test(err.message) ? 'つながりませんでした。もう一度試してください。'
+        : err instanceof AiFail && err.status === 401
+          ? `合言葉が違います。目のマークを押して、入れた文字を確かめてください。Vercelで合言葉を変えたのが${clock(__BUILT_AT__)}より後なら、このページは前の合言葉のままです。このページの公開をやり直すと、新しい合言葉になります。`
+          : err.message);
+    } finally {
+      setBusy(null);
+    }
   };
   const listen = async () => {
-    setBusy(true);
+    setBusy('voice');
     await f.attempt(async () => {
       const url = URL.createObjectURL(await makeVoice('おはようございます。今朝も元気にいきましょう。まずは、気になるニュースからです。', f.settings.voice));
       const el = new Audio(url);
       el.onended = () => URL.revokeObjectURL(url);
       await el.play();
     });
-    setBusy(false);
+    setBusy(null);
   };
   return (
-    <section className="panel">
+    <section className="panel" id="ai">
       <h2>要約・用語・ラジオのAI</h2>
       {problem && <p className="warn">{problem}</p>}
       {saved ? (
-        <>
-          <p className="line"><span>合言葉は登録済み</span><button className="btn small" onClick={() => void f.attempt(() => setPass(''), '合言葉を外しました')}>外す</button></p>
-          <Choice label="ラジオの声" value={f.settings.voice} onChange={(voice) => void f.attempt(() => patchSettings({ voice }))}
-            options={VOICES.map((v) => [v.id, v.name])} />
-          <button className="btn" disabled={busy} onClick={() => void listen()}>{busy ? '声を作っています' : '声を試し聞きする'}</button>
-        </>
+        <p className="line"><span>合言葉は登録済み</span><button className="btn small" onClick={() => void f.attempt(() => setPass(''), '合言葉を外しました')}>入れ直す</button></p>
       ) : (
-        <form className="add-row" onSubmit={connect}>
-          <input type="password" value={text} onChange={(e) => setText(e.target.value)} placeholder="AIの合言葉" aria-label="AIの合言葉" autoComplete="off" />
-          <button className="btn primary" disabled={!text || busy}>{busy ? '確認中' : '登録'}</button>
+        <form onSubmit={connect}>
+          <div className="add-row">
+            <div className="pass">
+              <input type={show ? 'text' : 'password'} value={text} onChange={(e) => { setText(e.target.value); setWrong(null); }}
+                placeholder="AIの合言葉" aria-label="AIの合言葉" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+              <button type="button" className="icon-btn" aria-label={show ? '文字を隠す' : '文字を見る'} aria-pressed={show} onClick={() => setShow(!show)}>
+                {show ? <EyeOff size={20} /> : <Eye size={20} />}
+              </button>
+            </div>
+            <button className="btn primary" disabled={!text.trim() || !!busy}>{busy === 'pass' ? '確認中' : '登録'}</button>
+          </div>
+          {wrong && <p className="warn" role="alert">{wrong}</p>}
         </form>
       )}
+      <Choice label="ラジオの声" value={f.settings.voice} onChange={(voice) => void f.attempt(() => patchSettings({ voice }))}
+        options={VOICES.map((v) => [v.id, v.name])} />
+      <button className="btn" disabled={!saved || !!busy} onClick={() => void listen()}>
+        <Volume2 size={18} aria-hidden /> {busy === 'voice' ? '声を作っています' : '声を試し聞きする'}
+      </button>
+      {!saved && <p className="note">合言葉を登録すると、試し聞きを押せるようになります。</p>}
       <p className="note">Vercelの APP_PASSCODE に決めた合言葉です。要約する論文、調べる言葉と前後の文、番組で読む記事がGoogleのGeminiに送られます。無料枠では、Googleの製品改善に使われます。好みや読んだ記録は送りません。</p>
     </section>
   );

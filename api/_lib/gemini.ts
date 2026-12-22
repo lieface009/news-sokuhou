@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { tidyPass } from '../../shared/pass.js';
 import type { AiStatus } from '../../shared/types.js';
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
@@ -12,11 +13,11 @@ export class AiError extends Error {
   }
 }
 
-const digest = (s: string) => createHash('sha256').update(s.normalize('NFKC')).digest();
+const digest = (s: string) => createHash('sha256').update(tidyPass(s)).digest();
 
 /** 合言葉の確認。URLを知った他人に無料枠を使われないため */
 export async function checkPass(given: unknown): Promise<string> {
-  const key = process.env.GEMINI_API_KEY, pass = process.env.APP_PASSCODE;
+  const key = process.env.GEMINI_API_KEY?.trim(), pass = tidyPass(process.env.APP_PASSCODE ?? '');
   if (!key || !pass) throw new AiError('AIの設定がまだです。VercelにGEMINI_API_KEYとAPP_PASSCODEを入れて、公開し直してください', 503);
   if (pass.length < 8) throw new AiError('APP_PASSCODEは8文字以上にしてください', 503);
   if (typeof given !== 'string' || !timingSafeEqual(digest(given), digest(pass))) {
@@ -60,7 +61,7 @@ const MODELS_URL = 'https://generativelanguage.googleapis.com/v1beta/models?page
 
 /** 設定ができているかだけを答える。キーや合言葉の中身は返さない。モデルの一覧を見るだけなので無料枠は減らない */
 export async function setupStatus(): Promise<AiStatus> {
-  const key = process.env.GEMINI_API_KEY, pass = process.env.APP_PASSCODE;
+  const key = process.env.GEMINI_API_KEY?.trim(), pass = tidyPass(process.env.APP_PASSCODE ?? '');
   const status: AiStatus = { key: key ? 'unknown' : 'missing', pass: !pass ? 'missing' : pass.length < 8 ? 'short' : 'ok', text: false, voice: false };
   if (!key) return status;
   try {

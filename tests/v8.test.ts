@@ -8,7 +8,8 @@ import { resolveTarget } from '../api/feed';
 import { SHELF_FEEDS, SHELVES } from '../shared/shelves';
 import { SOURCES } from '../shared/sources';
 import { exportData, importData } from '../src/lib/actions';
-import { setPass } from '../src/lib/ai';
+import { looksLikeKey } from '../shared/pass';
+import { askAi, getPass, setPass } from '../src/lib/ai';
 import { db, type Article } from '../src/lib/db';
 import { greeting, pickShow, plainScript, prepareShow, spread } from '../src/lib/radio';
 import { refresh } from '../src/lib/refresh';
@@ -99,6 +100,15 @@ describe('AIの受け口', () => {
     vi.stubEnv('APP_PASSCODE', '1234567');
     expect(await (await aiStatus()).json()).toEqual({ key: 'missing', pass: 'short', text: false, voice: false });
   });
+  it('合言葉は、空白・全角・引用符の違いだけなら通す。大文字と小文字は区別する', async () => {
+    vi.stubEnv('APP_PASSCODE', ' "Koji-2026" \n');
+    const ok = async (pass: string) => (await send(ai, { task: 'check', pass })).status;
+    expect(await ok('Koji-2026')).toBe(200);
+    expect(await ok('　Ｋｏｊｉ－２０２６\u200b ')).toBe(200);
+    expect(await ok('koji-2026')).toBe(401);
+    expect(await ok('')).toBe(401);
+    expect([looksLikeKey(`AIza${'x'.repeat(35)}`), looksLikeKey('Koji-2026')]).toEqual([true, false]);
+  });
   it('論文の要約：形を決めて頼み、保存しない設定で送る', async () => {
     replies = [text({ did: 'a', found: 'b', caution: 'c' })];
     const r = await send(ai, { task: 'paper', title: 'T', abstract: 'x'.repeat(100) });
@@ -125,6 +135,17 @@ describe('AIの受け口', () => {
     expect(JSON.stringify(calls[0].body)).toContain('こんにちはlaugh');
     expect(calls[0].body.generation_config).toEqual({ speech_config: [{ voice: 'Sadachbia' }] });
     expect((await send(voice, { text: 'あ'.repeat(701) })).status).toBe(400);
+  });
+});
+
+describe('覚えていた合言葉が古くなった時', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('忘れて、設定で入れ直せるようにする', async () => {
+    await setPass('old');
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: '合言葉が違います' }, { status: 401 })));
+    await expect(askAi({ task: 'check' })).rejects.toThrow('入れ直して');
+    expect(await getPass()).toBe('');
+    await expect(askAi({ task: 'check' }, 'typed')).rejects.toThrow('合言葉が違います');
   });
 });
 

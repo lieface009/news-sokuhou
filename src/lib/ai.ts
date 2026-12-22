@@ -8,6 +8,15 @@ export const setPass = (pass: string) => (pass ? db.kv.put({ key: KEY, value: pa
 
 export class NoPass extends Error {}
 
+/** サーバーが断った時。401 は合言葉違い */
+export class AiFail extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function post(path: string, body: object, pass?: string): Promise<Response> {
   const p = pass ?? (await getPass());
   if (!p) throw new NoPass('先に設定の「AIの合言葉」を入れてください');
@@ -19,7 +28,11 @@ async function post(path: string, body: object, pass?: string): Promise<Response
   }
   if (!res.ok) {
     const e = (await res.json().catch(() => null)) as FeedError | null;
-    throw new Error(e?.error ?? `AIが応答しませんでした（${res.status}）`);
+    if (res.status === 401 && pass === undefined) {
+      await setPass(''); // 覚えていた合言葉が古くなった。設定で入れ直せるようにする
+      throw new AiFail('合言葉が変わったようです。設定で入れ直してください', 401);
+    }
+    throw new AiFail(e?.error ?? `AIが応答しませんでした（${res.status}）`, res.status);
   }
   return res;
 }
