@@ -1,53 +1,22 @@
-import React, { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import { LoginScreen } from './screens/LoginScreen';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Shell } from './ui/Shell';
 import { HomeScreen } from './screens/HomeScreen';
-import { KeywordsScreen } from './screens/KeywordsScreen';
-import { FavoritesScreen } from './screens/FavoritesScreen';
-import { CalendarScreen } from './screens/CalendarScreen';
+import { TopicsScreen } from './screens/TopicsScreen';
+import { SavedScreen } from './screens/SavedScreen';
+import { HistoryScreen } from './screens/HistoryScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
-import { TopNav } from './components/TopNav';
-import { runMockFetchJob } from './api/mockFetchJob';
 
-// A layout with TopNav and better content centering
-const AppLayout = () => {
-  return (
-    <div className="app-container">
-      <TopNav />
-      <Outlet />
-    </div>
-  );
-};
-
-const App: React.FC = () => {
-  useEffect(() => {
-    // Run mock fetch job once on startup to seed news items if none exist
-    runMockFetchJob();
-
-    // In a real app, this would be a CRON job on the server
-    const interval = setInterval(runMockFetchJob, 15 * 60 * 1000); // 15 mins
-    return () => clearInterval(interval);
-  }, []);
-
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<LoginScreen />} />
-
-        {/* Protected Routes Wrapper */}
-        <Route element={<AppLayout />}>
-          <Route path="/home" element={<HomeScreen />} />
-          <Route path="/keywords" element={<KeywordsScreen />} />
-          <Route path="/favorites" element={<FavoritesScreen />} />
-          <Route path="/calendar" element={<CalendarScreen />} />
-          <Route path="/settings" element={<SettingsScreen />} />
-          <Route path="/" element={<Navigate to="/home" replace />} />
-        </Route>
-
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
-    </BrowserRouter>
-  );
-};
-
-export default App;
+export const App = () => (
+  <BrowserRouter>
+    <Routes>
+      <Route element={<Shell />}>
+        <Route path="/home" element={<HomeScreen />} />
+        <Route path="/keywords" element={<TopicsScreen />} />
+        <Route path="/favorites" element={<SavedScreen />} />
+        <Route path="/calendar" element={<HistoryScreen />} />
+        <Route path="/settings" element={<SettingsScreen />} />
+        <Route path="*" element={<Navigate to="/home" replace />} />
+      </Route>
+    </Routes>
+  </BrowserRouter>
+);

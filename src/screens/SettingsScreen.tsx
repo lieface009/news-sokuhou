@@ -1,160 +1,160 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Bell, Database, ChevronRight, User, ShieldCheck, Languages, LogOut } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useRef, useState } from 'react';
+import { SOURCES } from '../../shared/sources';
+import { eraseAll, exportData, importData } from '../lib/actions';
+import { aiState } from '../lib/deviceAi';
+import { db, patchSettings, type Settings } from '../lib/db';
+import { fetchFeed } from '../lib/refresh';
+import { NEED_EACH } from '../lib/taste';
+import { clock } from '../ui/time';
+import { useAsync } from '../ui/useAsync';
+import { useFeed } from '../ui/useFeed';
 
-export const SettingsScreen: React.FC = () => {
-    const [notifications, setNotifications] = useState(true);
-    const [clearing, setClearing] = useState(false);
-    const [toast, setToast] = useState<string | null>(null);
-    const navigate = useNavigate();
+const usage = async () => (await navigator.storage?.estimate?.())?.usage ?? null;
 
-    const handleLogout = () => {
-        if (confirm('ログアウトしますか？')) {
-            localStorage.removeItem('currentUserId');
-            navigate('/login');
-        }
-    };
+export function SettingsScreen() {
+  const f = useFeed();
+  const { settings: s, taste } = f;
+  const used = useAsync(usage, null);
+  const ai = useAsync(aiState, 'none');
+  const file = useRef<HTMLInputElement>(null);
+  const set = (p: Partial<Settings>) => void f.attempt(() => patchSettings(p));
+  const status = (id: string) => {
+    const x = f.statuses.find((v) => v.id === id);
+    if (!x) return null;
+    return <small className={x.ok ? '' : 'bad'}>{x.ok ? `${x.count}件取得（${clock(x.at)}）` : x.error}</small>;
+  };
+  const google = f.statuses.filter((x) => x.id.startsWith('google:'));
 
-    const handleClearCache = () => {
-        setClearing(true);
-        setTimeout(() => {
-            setClearing(false);
-            showToast('キャッシュをクリアしました');
-        }, 1500);
-    };
+  const download = () => f.attempt(async () => {
+    const url = URL.createObjectURL(new Blob([await exportData()], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `news-sokuhou-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10e3);
+  }, 'バックアップを書き出しました');
 
-    const showToast = (msg: string) => {
-        setToast(msg);
-        setTimeout(() => setToast(null), 2000);
-    };
+  const restore = async (picked: File | undefined) => {
+    if (file.current) file.current.value = '';
+    if (picked && confirm('今のデータを、このバックアップの内容に置き換えますか？')) {
+      await f.attempt(async () => importData(await picked.text()), '読み込みました');
+    }
+  };
 
-    return (
-        <div className="main-content">
-            <header className="mb-10 pt-4">
-                <h1 className="text-2xl font-black text-white font-[Outfit] tracking-tighter">システム設定</h1>
-                <p className="text-text-muted text-[10px] font-black uppercase tracking-[0.2em]">アプリの動作環境を管理する</p>
-            </header>
+  return (
+    <>
+      <header className="head"><div><h1>システム設定</h1><p>設定も記録も、この端末の中だけに保存されます</p></div></header>
 
-            <div className="space-y-6">
-                {/* Profile Card */}
-                <div className="p-6 bg-bg-secondary rounded-[2rem] border border-white/5 flex items-center gap-5 shadow-xl">
-                    <div className="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-glow">
-                        <User size={32} />
-                    </div>
-                    <div>
-                        <p className="text-lg font-black text-white tracking-tight">ゲストオペレーター</p>
-                        <p className="text-[10px] font-bold text-text-muted uppercase tracking-wider">Secure Access ID: 49-X01</p>
-                    </div>
-                </div>
+      <section className="panel">
+        <h2>配信元</h2>
+        {SOURCES.map((src) => (
+          <Toggle key={src.id} on={s.sources[src.id] !== false} label={src.name} sub={src.genre}
+            onChange={(v) => set({ sources: { ...s.sources, [src.id]: v } })}>{status(src.id)}</Toggle>
+        ))}
+        {s.custom.map((c) => (
+          <div className="line" key={c.id}>
+            <div><b>{c.name}</b>{status(c.id)}</div>
+            <button className="btn small" onClick={() => set({ custom: s.custom.filter((x) => x.id !== c.id) })}>外す</button>
+          </div>
+        ))}
+        <CustomFeedForm />
+      </section>
 
-                {/* Interaction Settings */}
-                <section className="space-y-3">
-                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted ml-2 mb-4">インタラクション</p>
+      <section className="panel">
+        <h2>Googleニュース</h2>
+        <Choice label="使い方" value={s.google} onChange={(google) => set({ google })}
+          options={[['fill', '足りない時だけ'], ['always', 'いつも'], ['off', '使わない']]} />
+        {google.map((g) => <p className="line" key={g.id}><span>{g.name}</span>{status(g.id)}</p>)}
+        <p className="note">「足りない時だけ」は、上の配信元で8件見つからなかったトピックだけを検索します。Google側の都合で止まることがあります。</p>
+      </section>
 
-                    <div
-                        className="flex justify-between items-center p-6 bg-bg-secondary rounded-[1.8rem] border border-white/5 cursor-pointer hover:border-indigo-500/30 transition-all"
-                        onClick={() => setNotifications(!notifications)}
-                    >
-                        <div className="flex items-center gap-4">
-                            <div className={`p-2.5 rounded-xl transition-colors ${notifications ? 'bg-indigo-500/10 text-indigo-400' : 'bg-white/5 text-text-muted'}`}>
-                                <Bell size={20} />
-                            </div>
-                            <span className="text-sm font-bold text-white">速報プッシュ通知</span>
-                        </div>
-                        <div className={`toggle-switch ${notifications ? 'active' : ''}`}>
-                            <div className="toggle-handle" />
-                        </div>
-                    </div>
+      <section className="panel">
+        <h2>更新と保管</h2>
+        <Choice label="自動更新" value={s.refreshMin} onChange={(refreshMin) => set({ refreshMin })}
+          options={[[15, '15分'], [30, '30分'], [60, '1時間'], [0, 'しない']]} />
+        <Choice label="記事を残す期間" value={s.keepDays} onChange={(keepDays) => set({ keepDays })}
+          options={[[3, '3日'], [7, '7日'], [14, '14日']]} />
+        <p className="note">自動更新は、アプリを開いている間だけ動きます。保存した記事は期間を過ぎても残ります。</p>
+      </section>
 
-                    <div className="flex justify-between items-center p-6 bg-bg-secondary rounded-[1.8rem] border border-white/5 opacity-50 relative overflow-hidden">
-                        <div className="flex items-center gap-4">
-                            <div className="p-2.5 rounded-xl bg-white/5 text-text-muted">
-                                <Languages size={20} />
-                            </div>
-                            <span className="text-sm font-bold text-white">システム言語</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-black text-text-muted border border-white/10 px-3 py-1 rounded-full uppercase tracking-widest">日本語 (固定)</span>
-                        </div>
-                    </div>
-                </section>
+      <section className="panel">
+        <h2>端末内のAI</h2>
+        <Toggle on={s.learn} label="好みを学習する" onChange={(learn) => set({ learn })}>
+          <small>{!s.learn ? 'オフ' : taste.ready ? '学習した好みを並び順に使っています'
+            : `「興味ある」はあと${Math.max(0, NEED_EACH - taste.likes)}件、「ない」はあと${Math.max(0, NEED_EACH - taste.dislikes)}件で使い始めます`}</small>
+        </Toggle>
+        {taste.ready && taste.topWords.length > 0 && (
+          <div className="pool wrap">
+            {taste.topWords.map((w) => <span key={w.word} className={`tag ${w.value > 0 ? 'up' : 'down'}`}>{w.word}<b>{w.value > 0 ? '好き' : '苦手'}</b></span>)}
+          </div>
+        )}
+        <p className="line"><span>AIで文章にまとめる</span><small>{ai === 'none' ? 'この端末では使えません' : ai === 'ready' ? '使えます' : '使えます（初回だけ準備が必要）'}</small></p>
+        <p className="note">どちらも端末の中で動き、利用料はかかりません。文章のまとめは、条件を満たすパソコンのChromeとEdgeで使えます。</p>
+        <button className="btn" disabled={f.feedback.size === 0}
+          onClick={() => { if (confirm('学習した好みを消しますか？')) void f.attempt(() => db.feedback.clear(), '学習した好みを消しました'); }}>学習した好みを消す</button>
+      </section>
 
-                {/* Data Management */}
-                <section className="space-y-3">
-                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted ml-2 mb-4">データ管理</p>
-
-                    <div
-                        className="flex justify-between items-center p-6 bg-bg-secondary rounded-[1.8rem] border border-white/5 cursor-pointer hover:border-indigo-500/30 transition-all"
-                        onClick={handleClearCache}
-                    >
-                        <div className="flex items-center gap-4">
-                            <div className="p-2.5 rounded-xl bg-white/5 text-text-muted">
-                                <Database size={20} />
-                            </div>
-                            <span className="text-sm font-bold text-white">キャッシュの最適化</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            {clearing ? (
-                                <div className="w-5 h-5 border-2 border-indigo-500 border-t-white rounded-full animate-spin" />
-                            ) : (
-                                <>
-                                    <span className="text-xs font-bold text-text-muted">128.4 MB</span>
-                                    <ChevronRight size={16} className="text-text-muted" />
-                                </>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="flex justify-between items-center p-6 bg-bg-secondary rounded-[1.8rem] border border-white/5 relative overflow-hidden group hover:border-indigo-500/30 transition-all">
-                        <div className="flex items-center gap-4">
-                            <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-400">
-                                <ShieldCheck size={20} />
-                            </div>
-                            <span className="text-sm font-bold text-white">エンドツーエンド暗号化</span>
-                        </div>
-                        <div className="bg-indigo-500/20 text-indigo-400 px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border border-indigo-500/30">
-                            有効
-                        </div>
-                    </div>
-                </section>
-
-                {/* Logout Button */}
-                <div className="pt-10 space-y-8">
-                    <button
-                        onClick={handleLogout}
-                        className="w-full py-5 rounded-[1.8rem] bg-red-500/5 border border-red-500/20 text-red-500 font-black text-sm tracking-[0.4em] hover:bg-red-500/10 hover:border-red-500/40 transition-all flex items-center justify-center gap-3"
-                    >
-                        <LogOut size={18} />
-                        セッションを終了
-                    </button>
-
-                    <div className="text-center space-y-3 opacity-30">
-                        <p className="text-[9px] font-black text-text-muted tracking-[0.5em] uppercase">
-                            INTELLIGENCE PROTOCOL V6.3
-                        </p>
-                        <div className="flex justify-center gap-4">
-                            <span className="text-[8px] font-bold">利用規約</span>
-                            <span className="text-[8px] font-bold">プライバシー</span>
-                            <span className="text-[8px] font-bold">法務</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            {/* Toast */}
-            <AnimatePresence>
-                {toast && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed bottom-24 left-1/2 -translate-x-1/2 bg-indigo-600 text-white px-8 py-3 rounded-2xl font-black text-[10px] shadow-glow z-[500] uppercase tracking-[0.3em] whitespace-nowrap border border-white/20"
-                    >
-                        {toast}
-                    </motion.div>
-                )}
-            </AnimatePresence>
+      <section className="panel">
+        <h2>データ</h2>
+        {used != null && <p className="line"><span>使っている容量</span><small>約{(used / 1048576).toFixed(1)}MB</small></p>}
+        <div className="row-btns">
+          <button className="btn" onClick={() => void download()}>バックアップを書き出す</button>
+          <button className="btn" onClick={() => file.current?.click()}>読み込む</button>
         </div>
-    );
-};
+        <input ref={file} type="file" accept="application/json,.json" hidden aria-label="バックアップのファイル" onChange={(e) => void restore(e.target.files?.[0])} />
+        <button className="btn danger wide" onClick={() => {
+          if (confirm('トピック、保存した記事、記録をすべて消しますか？元に戻せません。')) void f.attempt(eraseAll, 'すべて消しました');
+        }}>すべてのデータを消す</button>
+      </section>
+      <p className="version">NEWS速報くん V{__APP_VERSION__}</p>
+    </>
+  );
+}
+
+function CustomFeedForm() {
+  const f = useFeed();
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    await f.attempt(async () => {
+      const u = url.trim();
+      if (!/^https:\/\//.test(u)) throw new Error('https:// で始まるURLを入れてください');
+      if ([...f.settings.custom, ...SOURCES].some((c) => c.url === u)) throw new Error('もう登録されています');
+      if (f.settings.custom.length >= 20) throw new Error('追加できるのは20個までです');
+      const feed = await fetchFeed(`url=${encodeURIComponent(u)}`);
+      if (!feed.items.length) throw new Error('記事が見つかりませんでした');
+      const name = (feed.title || new URL(u).hostname).slice(0, 40);
+      await patchSettings({ custom: [...f.settings.custom, { id: `my:${crypto.randomUUID()}`, name, url: u }] });
+      setUrl('');
+    }, '配信元を追加しました');
+    setBusy(false);
+  };
+  return (
+    <form className="add-row" onSubmit={submit}>
+      <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="RSSのURLを追加" aria-label="RSSのURL" />
+      <button className="btn" disabled={!url || busy}>{busy ? '確認中' : '追加'}</button>
+    </form>
+  );
+}
+
+function Toggle({ on, label, sub, onChange, children }: { on: boolean; label: string; sub?: string; onChange(v: boolean): void; children?: React.ReactNode }) {
+  return (
+    <label className="line">
+      <div><b>{label}</b>{sub && <em>{sub}</em>}{children}</div>
+      <input type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  );
+}
+
+function Choice<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange(v: T): void }) {
+  return (
+    <div className="field">
+      <span>{label}</span>
+      <div className="seg" role="group" aria-label={label}>
+        {options.map(([v, name]) => <button key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{name}</button>)}
+      </div>
+    </div>
+  );
+}

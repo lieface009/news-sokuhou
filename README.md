@@ -1,73 +1,40 @@
-# React + TypeScript + Vite
+# NEWS速報くん V7
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+3つのトピックを円で重ねて、交わる場所のニュースを探すアプリ。
 
-Currently, two official plugins are available:
+## 動かす
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm install
+npm run dev      # 開発用に動かす（ニュースの取得も動く）
+npm run check    # 書き方の点検・自動テスト・組み立てをまとめて行う
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Vercel に置くとそのまま動く。環境変数やAPIキーは使わない。
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## 仕組み
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+| 場所 | 役割 |
+|---|---|
+| `shared/sources.ts` | 配信元の一覧（入れていない配信元とその理由も書いてある） |
+| `api/feed.ts` | 配信元からRSSを取るサーバー側の処理（Vercel Functions） |
+| `api/_lib/safeFetch.ts` | 利用者が足したURLで内部のサーバーへ行かせない安全確認 |
+| `api/_lib/parseFeed.ts` | RSS 1.0 / 2.0 / Atom の読み取り |
+| `src/lib/rank.ts` | 当てはまりの判定と採点 |
+| `src/lib/cluster.ts` | 同じ話題の記事をまとめる |
+| `src/lib/taste.ts` | 好みの学習（端末内の単純ベイズ） |
+| `src/lib/morning.ts` | 朝（4〜11時）だけ出す「昨日から増えた記事」 |
+| `src/lib/digest.ts` | 要点選びと、トピックの候補 |
+| `src/lib/deviceAi.ts` | パソコン版Chrome・Edgeに入っている要約AI |
+| `src/lib/db.ts` | 端末内の保存（IndexedDB）と旧版からの引き継ぎ |
+| `src/ui` `src/screens` | 画面 |
+
+## 注目度（100点満点）
+
+一致45・新しさ25・交差20・話題の広がり10。好みを学習した後は、さらに±15。乱数は使わない。
+
+## 配信元を足す時
+
+RSSがあっても、アプリでの利用を禁じている所がある。`shared/sources.ts` に足す前に規約を確認する。
+
+`continuous-timer/` は別のアプリ（連続タイマー君）で、このアプリからは使っていない。
