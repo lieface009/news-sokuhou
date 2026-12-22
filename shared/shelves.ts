@@ -17,11 +17,12 @@ export interface Shelf {
 }
 
 const SD = 'https://www.sciencedaily.com/rss';
-const inTitle = (...words: string[]) => `(${words.map((w) => `TITLE:"${w}"`).join(' OR ')})`;
+const anyOf = (words: string) => `(${words.split(',').map((w) => `TITLE:"${w.trim()}"`).join(' OR ')})`;
+/** 題名に words のどれかがあり、not のどれも無い論文。not は、実際に混ざってきた分野違いを外すためのもの */
+const inTitle = (words: string, not: string) => `${anyOf(words)} NOT ${anyOf(not)}`;
 
 /**
- * 2026-12-22 に確認。ScienceDaily のAI・バイオ・宇宙・医療は配信元の一覧ページでURLを、
- * それ以外はRSSとして読めることまで確かめた。
+ * 2026-12-22 に、Vercel の確認用ページで、下の配信元すべてから記事が取れることを確認済み。
  * ScienceDaily は、全文を載せず出典とリンクを付ければ使ってよいと明記している。
  *
  * 入れていないもの：
@@ -36,7 +37,10 @@ export const SHELVES: Shelf[] = [
       { id: 'botanyone', name: 'Botany One', url: 'https://botany.one/feed/' },
       { id: 'sd-botany', name: 'ScienceDaily 植物', url: `${SD}/plants_animals/botany.xml` },
     ],
-    papers: { from: 'epmc', query: inTitle('plant', 'plants', 'arabidopsis', 'crop', 'crops', 'photosynthesis', 'seed', 'root') },
+    papers: { from: 'epmc', query: inTitle(
+      'plant, plants, arabidopsis, crop, crops, photosynthesis, stomatal, seedlings, plant roots, maize, tomato, soybean, horticulture, pollination',
+      'power plant, power plants, treatment plant, treatment plants, implant, dental, molar, patients, hydrogen peroxide, carbon nitride, covalent organic, photocatalyst, biofuel',
+    ) },
   },
   {
     id: 'bio', name: 'バイオ', main: true,
@@ -44,7 +48,10 @@ export const SHELVES: Shelf[] = [
       { id: 'gen', name: 'GEN', url: 'https://www.genengnews.com/feed/' },
       { id: 'sd-bio', name: 'ScienceDaily バイオ', url: `${SD}/plants_animals/biotechnology.xml` },
     ],
-    papers: { from: 'epmc', query: inTitle('synthetic biology', 'gene editing', 'CRISPR', 'biotechnology', 'metabolic engineering', 'enzyme engineering', 'microbiome', 'cultivated meat') },
+    papers: { from: 'epmc', query: inTitle(
+      'synthetic biology, metabolic engineering, enzyme engineering, protein engineering, directed evolution, cell factory, cell factories, precision fermentation, cultivated meat, cultured meat, biomanufacturing, bioprocess, genome editing, gene editing, base editing, biocatalysis, microbial production',
+      'cancer, tumor, tumour, carcinoma, patients, retinitis, SARS-CoV-2, surgery',
+    ) },
   },
   {
     id: 'food', name: '食品', main: true,
@@ -53,7 +60,10 @@ export const SHELVES: Shelf[] = [
       { id: 'foodsafety', name: 'Food Safety News', url: 'https://www.foodsafetynews.com/feed/' },
       { id: 'sd-food', name: 'ScienceDaily 食品', url: `${SD}/plants_animals/food.xml` },
     ],
-    papers: { from: 'epmc', query: inTitle('food', 'foods', 'fermented', 'alternative protein', 'flavor', 'flavour', 'edible', 'dietary fiber') },
+    papers: { from: 'epmc', query: inTitle(
+      'fermented, plant-based, plant protein, plant proteins, alternative protein, alternative proteins, meat analogue, meat analogues, flavor, flavour, aroma, umami, sweetener, sweeteners, food processing, food packaging, food safety, food preservation, shelf life, functional food, functional foods, dietary fiber, edible insects',
+      'insecurity, depressive, depression, tobacco, advertising, cancer, patients',
+    ) },
   },
   {
     id: 'drink', name: '飲料', main: true,
@@ -61,7 +71,10 @@ export const SHELVES: Shelf[] = [
       { id: 'bevnet', name: 'BevNET', url: 'https://www.bevnet.com/feed' },
       { id: 'coffee', name: 'Daily Coffee News', url: 'https://dailycoffeenews.com/feed/' },
     ],
-    papers: { from: 'epmc', query: inTitle('beverage', 'beverages', 'coffee', 'green tea', 'black tea', 'tea', 'juice', 'kombucha', 'cocoa') },
+    papers: { from: 'epmc', query: inTitle(
+      'beverage, beverages, coffee, tea, matcha, juice, kombucha, kefir, cocoa, oat milk, soft drinks',
+      'advertising, wastewater, electrochemical, hysterectomy, patients, supercapacitor, coffee ring',
+    ) },
   },
   {
     id: 'alcohol', name: '酒類', main: true,
@@ -69,7 +82,10 @@ export const SHELVES: Shelf[] = [
       { id: 'brewbound', name: 'Brewbound', url: 'https://www.brewbound.com/feed' },
       { id: 'vinepair', name: 'VinePair', url: 'https://vinepair.com/feed/' },
     ],
-    papers: { from: 'epmc', query: inTitle('wine', 'wines', 'winemaking', 'beer', 'brewing', 'sake', 'whisky', 'whiskey', 'baijiu', 'distilled spirits', 'brewer\'s yeast') },
+    papers: { from: 'epmc', query: inTitle(
+      'wine, wines, winemaking, winery, beer, beers, brewing yeast, brewing yeasts, brewers, hops, sake yeast, sake brewing, japanese sake, rice wine, huangjiu, shochu, awamori, koji, whisky, whiskey, baijiu, distilled spirits, cider, mead',
+      'port-wine, port wine, stain, beer-lambert, cancer, patients',
+    ) },
   },
   {
     id: 'ai', name: 'AI', main: false,
@@ -92,12 +108,18 @@ export const SHELVES: Shelf[] = [
   {
     id: 'health', name: '医療・健康', main: false,
     feeds: [{ id: 'sd-health', name: 'ScienceDaily 医療', url: `${SD}/health_medicine.xml` }],
-    papers: { from: 'epmc', query: inTitle('randomized trial', 'randomised trial', 'clinical trial', 'meta-analysis') },
+    papers: { from: 'epmc', query: inTitle(
+      'randomized trial, randomised trial, clinical trial, meta-analysis',
+      'protocol, animal model',
+    ) },
   },
   {
     id: 'earth', name: '環境・気候', main: false,
     feeds: [{ id: 'sd-earth', name: 'ScienceDaily 環境', url: `${SD}/earth_climate.xml` }],
-    papers: { from: 'epmc', query: inTitle('climate change', 'biodiversity', 'ecosystem') },
+    papers: { from: 'epmc', query: inTitle(
+      'climate change, biodiversity, ecosystem, ecosystems',
+      'cancer, disease, diseases, medications, mental health',
+    ) },
   },
   {
     id: 'tech', name: 'IT・技術', main: false,

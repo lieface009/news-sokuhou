@@ -128,7 +128,7 @@ export function parseFeed(xml: string, sourceName?: string): FeedResponse {
 
   const items: FeedItem[] = [];
   for (const it of rawItems) {
-    let title = stripHtml(text(it.title));
+    let title = stripHtml(text(it.title)).replace(/\*([^*]+)\*/g, '$1'); // 学名を囲む *斜体* の記号を外す
     const url = httpUrl(isAtom ? atomLink(it.link) : text(it.link) || text(it.guid));
     if (!title || !url) continue;
 

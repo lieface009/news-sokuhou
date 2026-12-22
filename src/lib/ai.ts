@@ -1,4 +1,4 @@
-import type { AiResults, AiTask, FeedError } from '../../shared/types';
+import type { AiResults, AiStatus, AiTask, FeedError } from '../../shared/types';
 import { db } from './db';
 
 const KEY = 'pass';
@@ -26,6 +26,18 @@ async function post(path: string, body: object, pass?: string): Promise<Response
 
 export async function askAi<T extends AiTask>(task: T, pass?: string): Promise<AiResults[T['task']]> {
   return (await post('/api/ai', task, pass)).json() as Promise<AiResults[T['task']]>;
+}
+
+/** Vercelの設定で足りない所を、直し方の言葉で返す */
+export async function setupProblem(): Promise<string | null> {
+  const res = await fetch('/api/ai');
+  const s = (await res.json()) as AiStatus;
+  if (s.key === 'missing') return 'VercelにGEMINI_API_KEYがありません。入れた後は、公開のやり直しが必要です。';
+  if (s.key === 'bad') return 'GEMINI_API_KEYがGoogleに断られました。キーを作り直して入れてください。';
+  if (s.pass === 'missing') return 'VercelにAPP_PASSCODEがありません。入れた後は、公開のやり直しが必要です。';
+  if (s.pass === 'short') return 'APP_PASSCODEを8文字以上にしてください。変えた後は、公開のやり直しが必要です。';
+  if (s.key === 'ok' && !s.text) return 'このキーでは、使いたいAIのモデルが見つかりません。';
+  return null;
 }
 
 export async function makeVoice(text: string, voice: string): Promise<Blob> {

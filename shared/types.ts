@@ -46,6 +46,15 @@ export interface RadioPart {
   text: string;
 }
 
+/** Vercelの設定ができているか */
+export interface AiStatus {
+  key: 'ok' | 'bad' | 'missing' | 'unknown';
+  pass: 'ok' | 'short' | 'missing';
+  /** 使いたいモデルが、このキーで見えるか */
+  text: boolean;
+  voice: boolean;
+}
+
 export type AiTask =
   | { task: 'check' }
   | { task: 'paper'; title: string; abstract: string }

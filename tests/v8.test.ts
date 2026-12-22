@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { POST as ai } from '../api/ai';
-import { arxivUrl, epmcUrl, parseEpmc, plainWords, GET as papers } from '../api/papers';
+import { GET as aiStatus, POST as ai } from '../api/ai';
+import { arxivUrl, epmcUrl, inAbstract, parseEpmc, plainWords, GET as papers } from '../api/papers';
 import { parseArxiv } from '../api/_lib/parseFeed';
 import { POST as voice } from '../api/voice';
 import { resolveTarget } from '../api/feed';
@@ -30,7 +30,7 @@ describe('棚と論文', () => {
   });
   it('Europe PMC：概要の小見出し・査読前・訂正記事を正しく扱う', () => {
     const r = parseEpmc(JSON.stringify({ resultList: { result: [
-      { id: '1', source: 'MED', title: 'Koji <i>fermentation</i> of soy.', authorString: 'A B, C D.', journalInfo: { journal: { title: 'Food Chem' } }, abstractText: '<h4>Background</h4>Soy is common.', firstPublicationDate: '2026-12-20' },
+      { id: '1', source: 'MED', title: 'Koji &lt;i&gt;fermentation&lt;/i&gt; of <b>soy</b>.', authorString: 'A B, C D.', journalInfo: { journal: { title: 'Food Chem' } }, abstractText: '<h4>Background</h4>Soy is common.', firstPublicationDate: '2026-12-20' },
       { id: 'PPR9', source: 'PPR', title: 'Yeast', abstractText: 'x', firstPublicationDate: '2026-12-19' },
       { id: '3', source: 'MED', title: 'Correction: Koji', abstractText: 'x' }, { title: 'idなし' },
     ] } }));
@@ -44,8 +44,17 @@ describe('棚と論文', () => {
       this. </summary><author><name>X Y</name></author><author><name>Z</name></author><link href="http://arxiv.org/abs/2612.1v1" rel="alternate" type="text/html"/><link title="pdf" href="http://arxiv.org/pdf/2612.1v1" rel="related"/></entry></feed>`);
     expect(r[0]).toMatchObject({ title: 'A model', excerpt: 'We show this.', authors: 'X Y, Z', url: 'https://arxiv.org/abs/2612.1v1', preprint: true });
   });
+  it('棚の検索文は、かっこと引用符がそろっている', () => {
+    for (const s of SHELVES) {
+      const q = s.papers?.query ?? '';
+      expect([...q].filter((c) => c === '(').length).toBe([...q].filter((c) => c === ')').length);
+      expect([...q].filter((c) => c === '"').length % 2).toBe(0);
+      if (s.papers?.from === 'epmc') expect(q).toMatch(/^\(TITLE:"[^"]+".*\) NOT \(TITLE:/);
+    }
+  });
   it('検索の命令を混ぜられない', async () => {
     expect(plainWords('koji) OR (TITLE:"x" AND y')).toBe('koji TITLE x y');
+    expect(inAbstract('sake yeast')).toBe('TITLE_ABS:"sake" AND TITLE_ABS:"yeast"');
     expect(epmcUrl('koji', Date.UTC(2026, 11, 22), 10, 5)).toContain('2026-12-12');
     expect(arxivUrl('all:a', 5, true)).toContain('sortBy=submittedDate');
     expect((await papers(new Request('http://h/api/papers?q=()'))).status).toBe(400);
@@ -76,6 +85,19 @@ describe('AIの受け口', () => {
     vi.stubEnv('GEMINI_API_KEY', '');
     expect((await send(ai, { task: 'check' })).status).toBe(503);
     expect(calls).toHaveLength(0);
+  });
+  it('設定の確認：状態だけを返し、キーも合言葉も漏らさない', async () => {
+    const list = (...m: string[]) => Response.json({ models: m.map((x) => ({ name: `models/${x}` })) });
+    vi.stubGlobal('fetch', vi.fn(async () => replies.shift()!));
+    replies = [list('gemini-3.8-flash', 'gemini-3.8-flash-tts')];
+    const raw = await (await aiStatus()).text();
+    expect(JSON.parse(raw)).toEqual({ key: 'ok', pass: 'ok', text: true, voice: true });
+    expect(raw).not.toContain('ひみつ');
+    replies = [new Response('', { status: 400 })];
+    expect(await (await aiStatus()).json()).toMatchObject({ key: 'bad' });
+    vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('APP_PASSCODE', '1234567');
+    expect(await (await aiStatus()).json()).toEqual({ key: 'missing', pass: 'short', text: false, voice: false });
   });
   it('論文の要約：形を決めて頼み、保存しない設定で送る', async () => {
     replies = [text({ did: 'a', found: 'b', caution: 'c' })];

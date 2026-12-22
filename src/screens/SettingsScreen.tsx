@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { SHELVES } from '../../shared/shelves';
 import { SOURCES } from '../../shared/sources';
 import { VOICES } from '../../shared/voices';
-import { askAi, getPass, makeVoice, setPass } from '../lib/ai';
+import { askAi, getPass, makeVoice, setPass, setupProblem } from '../lib/ai';
 import { eraseAll, exportData, importData } from '../lib/actions';
 import { aiState } from '../lib/deviceAi';
 import { db, patchSettings, type Settings } from '../lib/db';
@@ -133,6 +133,7 @@ export function SettingsScreen() {
 function AiPanel() {
   const f = useFeed();
   const saved = useLiveQuery(getPass);
+  const problem = useAsync(setupProblem, null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -159,6 +160,7 @@ function AiPanel() {
   return (
     <section className="panel">
       <h2>要約・用語・ラジオのAI</h2>
+      {problem && <p className="warn">{problem}</p>}
       {saved ? (
         <>
           <p className="line"><span>合言葉は登録済み</span><button className="btn small" onClick={() => void f.attempt(() => setPass(''), '合言葉を外しました')}>外す</button></p>

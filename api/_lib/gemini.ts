@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import type { AiStatus } from '../../shared/types.js';
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 
@@ -53,6 +54,26 @@ async function call(key: string, models: string[], body: object, timeoutMs: numb
   if (last === 429) throw new AiError('Geminiの無料枠の上限に来ました。時間をおいて試してください', 429);
   if (last === 401 || last === 403) throw new AiError('GeminiのAPIキーが使えません。Vercelの設定を確かめてください', 502);
   throw new AiError(last === 504 ? 'AIの返事が時間内に届きませんでした' : `AIが応答しませんでした（${last}）`, 502);
+}
+
+const MODELS_URL = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000';
+
+/** 設定ができているかだけを答える。キーや合言葉の中身は返さない。モデルの一覧を見るだけなので無料枠は減らない */
+export async function setupStatus(): Promise<AiStatus> {
+  const key = process.env.GEMINI_API_KEY, pass = process.env.APP_PASSCODE;
+  const status: AiStatus = { key: key ? 'unknown' : 'missing', pass: !pass ? 'missing' : pass.length < 8 ? 'short' : 'ok', text: false, voice: false };
+  if (!key) return status;
+  try {
+    const res = await fetch(MODELS_URL, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(10e3) });
+    if (!res.ok) {
+      if ([400, 401, 403].includes(res.status)) status.key = 'bad';
+      return status;
+    }
+    const names = new Set(((await res.json()) as { models?: { name?: string }[] }).models?.map((m) => m.name?.replace('models/', '')));
+    return { ...status, key: 'ok', text: TEXT_MODELS.some((m) => names.has(m)), voice: VOICE_MODELS.some((m) => names.has(m)) };
+  } catch {
+    return status;
+  }
 }
 
 const outputs = (r: Interaction) => (r.steps ?? []).filter((s) => s.type === 'model_output').flatMap((s) => s.content ?? []);

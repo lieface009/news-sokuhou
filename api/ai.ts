@@ -1,5 +1,5 @@
 import type { AiResults } from '../shared/types.js';
-import { AiError, askJson, checkPass, failed, readBody } from './_lib/gemini.js';
+import { AiError, askJson, checkPass, failed, readBody, setupStatus } from './_lib/gemini.js';
 
 export const config = { maxDuration: 120 };
 
@@ -67,6 +67,11 @@ async function radio(key: string, b: Record<string, unknown>): Promise<AiResults
   const parts = r.slice(0, 6).map((p) => ({ heading: clean(p.heading, 30) || 'ニュース', text: clean(p.text, 700) })).filter((p) => p.text);
   if (!parts.length) throw new AiError('原稿を作れませんでした。もう一度試してください', 502);
   return { parts };
+}
+
+/** 設定の確認。中身は返さない */
+export async function GET(): Promise<Response> {
+  return Response.json(await setupStatus(), { headers: { 'cache-control': 'public, s-maxage=120' } });
 }
 
 export async function POST(request: Request): Promise<Response> {
