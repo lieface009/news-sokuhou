@@ -1,3 +1,5 @@
+import type { ShowKind } from './host.js';
+
 /** サーバーから画面へ渡す記事1件。取れなかった項目は null にする（作り話で埋めない） */
 export interface FeedItem {
   title: string;
@@ -81,7 +83,7 @@ export type AiTask =
   | { task: 'keys'; title: string; excerpt: string | null }
   | { task: 'compare'; home: string[]; abroad: string[] }
   | { task: 'translate'; items: { title: string; excerpt: string | null }[] }
-  | { task: 'radio'; greeting: string; items: RadioItem[] };
+  | { task: 'radio'; show: ShowKind; greeting: string; items: RadioItem[] };
 
 export interface AiResults {
   check: { ok: true };

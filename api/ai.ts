@@ -1,5 +1,5 @@
 import type { AiResults } from '../shared/types.js';
-import { HOST } from '../shared/host.js';
+import { HOST, SHOWS, type ShowKind } from '../shared/host.js';
 import { AiError, askJson, checkPass, failed, readBody, setupStatus } from './_lib/gemini.js';
 
 export const config = { maxDuration: 120 };
@@ -77,16 +77,31 @@ common：どちらも伝えていること。home：国内の見出しが重く�
   return { common: need(r.common, 200), home: need(r.home, 200), abroad: need(r.abroad, 200) };
 }
 
+const PLAN: Record<ShowKind, { size: string; parts: string; about: string }> = {
+  daily: { size: '1300〜1600文字（読むと4分前後）', parts: '4つ', about: '' },
+  ippai: {
+    size: '1300〜1600文字（読むと4分前後）', parts: '4つ',
+    about: 'お酒と発酵だけの特別回です。原料・微生物・作り方・味わい・業界の動きのつながりが見える順に並べます。お酒を飲むことを勧めず、体によいとも言い切りません。商品の宣伝にならないように話します。',
+  },
+  week: {
+    size: '1600〜1900文字（読むと5分前後）', parts: '5つ',
+    about: '聞き手がこの1週間に自分で保存した記事を振り返る回です。順番どおりに読み上げず、近い話題をまとめます。最後のpartで、並べてみて見えることを、資料から言える範囲で1つだけ話します。',
+  },
+};
+
 async function radio(key: string, b: Record<string, unknown>): Promise<AiResults['radio']> {
+  const kind: ShowKind = typeof b.show === 'string' && Object.hasOwn(PLAN, b.show) ? (b.show as ShowKind) : 'daily';
+  const plan = PLAN[kind], open = SHOWS[kind].open;
   const items = list(b.items).slice(0, 12).map((i) => ({
     title: clean(i.title, 300), excerpt: clean(i.excerpt, 700), source: clean(i.source, 60),
-    kind: i.kind === 'overseas' ? '海外' : i.kind === 'paper' ? (i.preprint ? '論文（専門家の審査前）' : '論文') : '国内外の注目',
+    kind: i.kind === 'overseas' ? '海外' : i.kind === 'paper' ? (i.preprint ? '論文（専門家の審査前）' : '論文') : kind === 'daily' ? '国内外の注目' : '国内',
   })).filter((i) => i.title);
   if (!items.length) throw new AiError('読む記事がありません', 400);
   const r = list(rec(await askJson(key,
     `あなたはラジオの構成作家です。番組「${HOST.program}」の原稿を日本語で書きます。話すのは${HOST.name}1人。発酵とお酒と植物が好きな、明るくて世話好きなおじさんです。${DATA_ONLY}
-全体で1300〜1600文字（読むと4分前後）。資料が少なければ、引きのばさず短くします。ちょうど4つのpartsに分け、1つは450文字以内にします。
-1つ目は、渡されたgreetingのあいさつと「${HOST.hello}」で始めます。最後のpartは「${HOST.bye}」で終えます。名乗るのはこの2回だけにします。
+${plan.about}
+全体で${plan.size}。資料が少なければ、引きのばさず短くします。ちょうど${plan.parts}のpartsに分け、1つは450文字以内にします。
+1つ目は、渡されたgreetingのあいさつと「${HOST.hello}${open}」で始めます。excerptが空の記事は、見出しから分かることだけを短く伝えます。最後のpartは「${HOST.bye}」で終えます。名乗るのはこの2回だけにします。
 話し言葉で、1文を短くします。記事ごとに「〇〇によると」と配信元を言います。同じ話題はまとめます。
 審査前の論文は、そう伝えます。事故・病気・死亡・災害の話は、ふざけずに落ち着いて話します。ゲンさんらしい感想は、番組全体で2つまで、短く入れてよいです。事実とは混ぜません。
 耳で聞いて分かるように、記号・URL・かっこ書きは使わず、英字の略語は読みやすく言いかえます。headingは画面に出す12文字以内の見出しです。`,

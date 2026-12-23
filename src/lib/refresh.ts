@@ -114,7 +114,8 @@ async function tidy() {
       await t.bulkDelete((await t.toCollection().primaryKeys()).filter((k) => !alive.has(k)));
     }
     const shows = await db.radio.orderBy('day').primaryKeys();
-    await db.radio.bulkDelete(shows.slice(0, -3)); // 音声は大きいので3日分だけ
+    const days = [...new Set(shows.map((k) => k.slice(0, 10)))].slice(-3); // 音声は大きいので3日分だけ
+    await db.radio.bulkDelete(shows.filter((k) => !days.includes(k.slice(0, 10))));
   });
 }
 

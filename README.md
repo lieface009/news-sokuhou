@@ -38,6 +38,7 @@ Vercel に置くとそのまま動く。論文の要約・用語の説明・国�
 | `src/lib/translate.ts` | Chromeに入っている翻訳で日本語にする |
 | `shared/host.ts` `src/ui/Gen.tsx` | ラジオのパーソナリティー「樽見ゲン」の名前・決まり文句と絵 |
 | `src/lib/more.ts` | 国内外くらべと、関係する論文（押した時だけ探す） |
+| `src/lib/shows.ts` | 特別回「ゲンの一杯」（金曜）と「週末のまとめ」（土日）の曜日と、記事選び |
 | `src/lib/radio.ts` | 番組で読む記事を選び、原稿と音声を用意する |
 | `src/lib/terms.ts` | 用語メモ |
 | `src/lib/db.ts` | 端末内の保存（IndexedDB）と旧版からの引き継ぎ |

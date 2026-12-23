@@ -9,12 +9,13 @@ import { resolveTarget } from '../api/feed';
 import { SHELF_FEEDS, SHELVES } from '../shared/shelves';
 import { SOURCES } from '../shared/sources';
 import { exportData, importData } from '../src/lib/actions';
-import { forVoice } from '../shared/host';
+import { forVoice, SHOWS } from '../shared/host';
 import { looksLikeKey } from '../shared/pass';
 import { askAi, getPass, setPass } from '../src/lib/ai';
-import { db, type Article, type RadioShow } from '../src/lib/db';
-import { greeting, partAudio, pickShow, plainScript, prepareRest, prepareShow, spread } from '../src/lib/radio';
+import { db, DEFAULT_SETTINGS, type Article, type RadioShow } from '../src/lib/db';
+import { greeting, partAudio, pickShow, plainScript, prepareRest, heardIds, madeShow, showKey, spread, writeShow } from '../src/lib/radio';
 import { refresh } from '../src/lib/refresh';
+import { distinct, fillIppai, isBrew, nextOn, onAir, pickIppai, pickWeek } from '../src/lib/shows';
 import { compareNews, plainWordsOf, relatedPapers, relevant } from '../src/lib/more';
 import { addOwnTerm, lookUp, pieces } from '../src/lib/terms';
 import { inJapanese, splitText, untranslated } from '../src/lib/translate';
@@ -134,6 +135,10 @@ describe('AIの受け口', () => {
     replies = [text({ parts: [{ heading: 'h', text: 't' }] })];
     await send(ai, { task: 'radio', greeting: 'おはようございます', items: [{ title: 'a', source: 's', kind: 'home' }] });
     expect(calls[0].body.system_instruction).toContain('樽見ゲンです。');
+    expect(calls[0].body.system_instruction).not.toContain(SHOWS.ippai.open);
+    replies = [text({ parts: [{ heading: 'h', text: 't' }] })];
+    await send(ai, { task: 'radio', show: 'week', greeting: 'おはようございます', items: [{ title: 'a', source: 's', kind: 'home' }] });
+    expect(calls[1].body.system_instruction).toContain(SHOWS.week.open);
     expect(forVoice('樽見ゲンです。')).toBe('たるみゲンです。');
   });
   it('件数の合わない訳、知らない頼みごとを断る', async () => {
@@ -265,11 +270,13 @@ describe('ラジオと用語', () => {
     await setPass('p');
     const f = vi.fn(async () => Response.json({ parts: [{ heading: 'h', text: 't' }] }));
     vi.stubGlobal('fetch', f);
-    await prepareShow([art('a')], 'Puck', NOW);
-    await prepareShow([art('b')], 'Puck', NOW);
-    const s = await prepareShow([art('b')], 'Achird', NOW);
+    await writeShow('daily', [art('a')], 'Puck', NOW);
+    expect((await madeShow('daily', 'Puck', NOW))?.voice).toBe('Puck');
+    const s = await madeShow('daily', 'Achird', NOW);
     expect(f).toHaveBeenCalledTimes(1);
-    expect([s.voice, s.items[0].title]).toEqual(['Achird', 'a']);
+    expect([s?.voice, s?.items[0].title]).toEqual(['Achird', 'a']);
+    expect(await madeShow('ippai', 'Puck', NOW)).toBeNull(); // 特別回は別の番組
+    expect([(await heardIds('ippai', NOW)).size, (await heardIds('daily', NOW)).size]).toEqual([1, 0]);
   });
   it('声の用意：回数制限に当たったら待って同じ声で続け、同じ所を二重に頼まない', async () => {
     await setPass('p');
@@ -299,6 +306,41 @@ describe('ラジオと用語', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  it('特別回は金曜と土日だけ。1日の区切りは午前4時', () => {
+    const at = (d: number, h: number) => new Date(2026, 11, d, h).getTime(); // 12月25日が金曜
+    expect([onAir('ippai', at(25, 3)), onAir('ippai', at(25, 5)), onAir('ippai', at(26, 3)), onAir('ippai', at(26, 5))]).toEqual([false, true, true, false]);
+    expect([onAir('week', at(25, 20)), onAir('week', at(26, 9)), onAir('week', at(27, 9)), onAir('week', at(28, 3)), onAir('week', at(28, 9))]).toEqual([false, true, true, true, false]);
+    expect([nextOn('ippai', at(23, 10)), nextOn('week', at(28, 9))]).toEqual(['12月25日', '1月2日']);
+    expect(showKey('ippai', at(25, 9))).toBe('2026-12-25_ippai');
+  });
+  it('お酒と発酵の話題だけを見分ける', () => {
+    for (const t of ['日本酒の「酒蔵」、2025年度は利益4割減', '蜂の巣から採取…独自の酵母でビール開発', 'Koji enzymes in soybean', 'A new brewery opens']) expect(isBrew(art(t)), t).toBe(true);
+    for (const t of ['飲酒運転で逮捕', 'ワインレッドの新色スマホ', 'For the sake of science', '酒気帯び運転、ビールを飲み', '［連載小説15］白鷺醸造から', 'AIの新モデル']) expect(isBrew(art(t)), t).toBe(false);
+    expect(isBrew(art('Holiday gift guide', { lang: 'en', shelves: ['alcohol'] }))).toBe(true);
+  });
+  it('ゲンの一杯：足りない時だけ検索で補い、宣伝と似た記事は入れない', async () => {
+    const hit = (title: string, source = '新聞') => ({ title, url: `https://e.com/${encodeURIComponent(title)}`, source, excerpt: null, publishedAt: NOW - H, image: null });
+    const f = vi.fn(async () => Response.json({ title: '', items: [
+      hit('ブドウ「神紅」のクラフトビール誕生 松江の高生が協力'), hit('島根のブドウ「神紅」のクラフトビール誕生 高校生が協力'), hit('日本酒祭りを開催'), hit('酒蔵の診断', 'PR TIMES'), hit('欧州産の酒の組合設立 醸造所で発展図る'),
+    ] }));
+    vi.stubGlobal('fetch', f);
+    const got = await fillIppai([], DEFAULT_SETTINGS, NOW);
+    expect(got.map((a) => a.title)).toEqual(['ブドウ「神紅」のクラフトビール誕生 松江の高生が協力', '欧州産の酒の組合設立 醸造所で発展図る']);
+    expect(await db.articles.count()).toBe(2);
+    expect(await fillIppai([], { ...DEFAULT_SETTINGS, google: 'off' }, NOW)).toEqual([]);
+    expect(await fillIppai([art('a'), art('b'), art('c')], DEFAULT_SETTINGS, NOW)).toHaveLength(3);
+    expect(f).toHaveBeenCalledTimes(1);
+    const wine = art('Wine news', { lang: 'en', shelves: ['alcohol'] }), beer = art('Beer sales grow', { lang: 'en', shelves: ['alcohol'], publishedAt: NOW - 9 * H });
+    const p = pickIppai([], [wine, beer, art('AI chip', { lang: 'en', shelves: ['ai'] })], (id) => id === wine.id, NOW);
+    expect(p.rest.map((a) => a.title)).toEqual(['Beer sales grow', 'Wine news']); // 聞いた記事は後回し
+    expect(distinct([wine, wine], 2)).toHaveLength(1);
+  });
+  it('週末のまとめ：1週間に保存した記事を、保存した順に10本まで', () => {
+    const rows = Array.from({ length: 13 }, (_, i) => ({ id: `s${i}`, article: art(`記事${i}`), savedAt: NOW - i * 14 * H }));
+    const got = pickWeek(rows, NOW).map((a) => a.title);
+    expect([got.length, got[0], got.at(-1)]).toEqual([10, '記事9', '記事0']);
+    expect(pickWeek([{ id: 'x', article: art('古い'), savedAt: NOW - 170 * H }], NOW)).toEqual([]);
   });
   it('続く漢字・カタカナは1語にまとめ、助詞は押せない', () => {
     const p = pieces('植物由来タンパク質の発酵を調べた。');

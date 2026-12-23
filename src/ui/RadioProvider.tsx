@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { forVoice, HOST } from '../../shared/host';
+import { forVoice, HOST, SHOWS, type ShowKind } from '../../shared/host';
 import type { RadioPart } from '../../shared/types';
 import { getPass } from '../lib/ai';
-import type { RadioShow } from '../lib/db';
+import type { Article, RadioShow } from '../lib/db';
 import { DeviceVoice } from '../lib/deviceVoice';
-import { partAudio, pickShow, plainScript, prepareRest, prepareShow } from '../lib/radio';
+import { heardIds, madeShow, partAudio, pickShow, plainScript, prepareRest, writeShow } from '../lib/radio';
+import { fillIppai, pickIppai, pickWeek } from '../lib/shows';
 import { RadioContext, type RadioState } from './useRadio';
 import { useFeed } from './useFeed';
 
 const reason = (e: unknown) => (e instanceof Error && /[ぁ-ん]/.test(e.message) ? e.message : '音声を用意できませんでした');
 
 export function RadioProvider({ children }: { children: ReactNode }) {
-  const { stories, overseas, reads, settings, now, toast } = useFeed();
+  const { stories, overseas, saved, inJa, reads, settings, now, toast } = useFeed();
+  const [kind, setKind] = useState<ShowKind>('daily');
   const [phase, setPhase] = useState<RadioState['phase']>('off');
   const [parts, setParts] = useState<RadioPart[]>([]);
   const [index, setIndex] = useState(0);
@@ -99,40 +101,68 @@ export function RadioProvider({ children }: { children: ReactNode }) {
     };
   }, [silence, speakOnDevice, onEnd, toast]);
 
-  const start = useCallback(async () => {
+  /** 番組で話す記事を選ぶ。ほかの番組で話した記事は後回しにする */
+  const pick = useCallback(async (k: ShowKind): Promise<Article[]> => {
+    if (k === 'week') return pickWeek(saved.values(), now).map(inJa);
+    const heard = await heardIds(k, now);
+    const skip = (x: string) => reads.has(x) || heard.has(x);
+    if (k === 'ippai') {
+      const p = pickIppai(stories, overseas, skip, now);
+      return [...(await fillIppai(p.home, settings, now)), ...p.rest];
+    }
+    const list = pickShow(stories, overseas, skip, now);
+    return list.length ? list : pickShow(stories, overseas, (x) => reads.has(x), now);
+  }, [saved, inJa, reads, stories, overseas, settings, now]);
+
+  const start = useCallback(async (k: ShowKind = 'daily') => {
     program.current++;
     silence();
     const id = run.current;
-    const list = pickShow(stories, overseas, (x) => reads.has(x), now);
-    const credits = list.map((a) => ({ id: a.id, title: a.title, source: a.source }));
-    if (!list.length) return toast('読む記事がまだありません');
+    const alive = () => id === run.current;
+    const begin = (s: RadioShow) => {
+      show.current = s;
+      setItems(s.items);
+      setParts(s.parts);
+      void playPart.current(0, s.parts);
+    };
+    setKind(k);
     setParts([]);
-    setItems(credits);
+    setItems([]);
     setIndex(0);
     setPhase('preparing');
     show.current = null;
-    if (await getPass()) {
+
+    const pass = await getPass();
+    const made = pass ? await madeShow(k, settings.voice, now) : null;
+    if (!alive()) return;
+    // 週末のまとめだけは、保存した記事が変わっていたら作り直す
+    if (made && k !== 'week') return begin(made);
+    const list = await pick(k);
+    if (!alive()) return;
+    if (!list.length) {
+      toast(k === 'week' ? 'この1週間に保存した記事がまだありません' : k === 'ippai' ? 'お酒と発酵の記事がまだありません' : '読む記事がまだありません');
+      return stop();
+    }
+    if (made && made.items.map((i) => i.id).join() === list.map((a) => a.id).join()) return begin(made);
+    setItems(list.map((a) => ({ id: a.id, title: a.title, source: a.source })));
+    if (pass) {
       try {
-        const s = await prepareShow(list, settings.voice, now);
-        if (id !== run.current) return;
-        show.current = s;
-        setItems(s.items);
-        setParts(s.parts);
-        return void playPart.current(0, s.parts);
+        const s = await writeShow(k, list, settings.voice, now);
+        if (alive()) begin(s);
+        return;
       } catch (e) {
-        if (id !== run.current) return;
+        if (!alive()) return;
         toast(`${reason(e)}。端末の声で読みます`);
       }
     }
-    if (id !== run.current) return;
-    const plain = plainScript(list, now);
+    const plain = plainScript(list, now, k);
     if (!plain.length) {
       toast('日本語で読める記事がまだありません');
       return stop();
     }
     setParts(plain);
     void playPart.current(0, plain);
-  }, [silence, stories, overseas, reads, now, settings.voice, toast, stop]);
+  }, [silence, pick, now, settings.voice, toast, stop]);
 
   const toggle = useCallback(() => {
     if (phase === 'playing') {
@@ -160,13 +190,13 @@ export function RadioProvider({ children }: { children: ReactNode }) {
       m.metadata = null;
       return;
     }
-    m.metadata = new MediaMetadata({ title: parts[index]?.heading ?? '準備しています', artist: `${HOST.name}の${HOST.program}`, artwork: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }] });
+    m.metadata = new MediaMetadata({ title: parts[index]?.heading ?? '準備しています', artist: `${HOST.name}の${HOST.program}`, album: SHOWS[kind].name, artwork: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }] });
     m.playbackState = phase === 'playing' ? 'playing' : 'paused';
     m.setActionHandler('play', toggle);
     m.setActionHandler('pause', toggle);
     m.setActionHandler('nexttrack', index + 1 < parts.length ? () => go(index + 1) : null);
     m.setActionHandler('previoustrack', index > 0 ? () => go(index - 1) : null);
-  }, [phase, parts, index, toggle, go]);
+  }, [phase, kind, parts, index, toggle, go]);
 
   useEffect(() => () => {
     program.current++;
@@ -174,8 +204,8 @@ export function RadioProvider({ children }: { children: ReactNode }) {
   }, [silence]);
 
   const value = useMemo<RadioState>(
-    () => ({ phase, parts, index, items, by, start: () => void start(), toggle, go, stop }),
-    [phase, parts, index, items, by, start, toggle, go, stop],
+    () => ({ kind, phase, parts, index, items, by, start: (k) => void start(k), toggle, go, stop }),
+    [kind, phase, parts, index, items, by, start, toggle, go, stop],
   );
   return <RadioContext.Provider value={value}>{children}</RadioContext.Provider>;
 }

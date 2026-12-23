@@ -77,6 +77,7 @@ export interface More {
 }
 
 export interface RadioShow {
+  /** 日付。特別回は、後ろに番組の種類が付く（showKey） */
   day: string;
   voice: string;
   parts: RadioPart[];

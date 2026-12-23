@@ -1,4 +1,4 @@
-import { forVoice, HOST } from '../../shared/host';
+import { forVoice, HOST, SHOWS, type ShowKind } from '../../shared/host';
 import type { RadioItem, RadioPart } from '../../shared/types';
 import { AiFail, askAi, makeVoice } from './ai';
 import { db, type Article, type RadioShow } from './db';
@@ -49,30 +49,40 @@ export function greeting(now: number): string {
 }
 
 /** AIを使えない時の原稿。見出しと紹介文をそのまま読む。訳していない外国語の記事は飛ばす */
-export function plainScript(list: Article[], now: number): RadioPart[] {
+export function plainScript(list: Article[], now: number, kind: ShowKind = 'daily'): RadioPart[] {
   const readable = list.filter((a) => a.lang !== 'en' || a.original);
   if (!readable.length) return [];
   const end = (s: string) => (/[。！？!?]$/.test(s) ? s : `${s}。`);
   return readable.map((a, i) => {
-    const intro = i === 0 ? `${greeting(now)}。${HOST.hello}` : '次です。';
+    const intro = i === 0 ? `${greeting(now)}。${HOST.hello}${SHOWS[kind].open}` : '次です。';
     const first = (a.excerpt?.match(/[^。]+。/g) ?? []).slice(0, 2).join('');
-    const kind = a.kind === 'paper' ? (a.preprint ? '専門家の審査前の論文です。' : '論文です。') : '';
+    const label = a.kind === 'paper' ? (a.preprint ? '専門家の審査前の論文です。' : '論文です。') : '';
     const outro = i === readable.length - 1 ? HOST.bye : '';
-    return { heading: a.title.slice(0, 24), text: `${intro}${kind}${a.source}によると。${end(a.title)}${first}${outro}` };
+    return { heading: a.title.slice(0, 24), text: `${intro}${label}${a.source}によると。${end(a.title)}${first}${outro}` };
   });
 }
 
-/** 番組を用意する。同じ日・同じ声の番組があれば、それを使う */
-export async function prepareShow(list: Article[], voice: string, now: number): Promise<RadioShow> {
-  const day = newsDay(now);
-  const old = await db.radio.get(day);
-  if (old) {
-    if (old.voice === voice) return old;
-    const changed = { ...old, voice, audio: old.parts.map(() => null) };
-    await db.radio.put(changed);
-    return changed;
-  }
-  const { parts } = await askAi({ task: 'radio', greeting: greeting(now), items: list.map(toItem) });
+export const showKey = (kind: ShowKind, now: number) => newsDay(now) + (kind === 'daily' ? '' : `_${kind}`);
+
+/** 今日もう作った番組。声を変えていたら、原稿はそのままで声だけ作り直す */
+export async function madeShow(kind: ShowKind, voice: string, now: number): Promise<RadioShow | null> {
+  const old = await db.radio.get(showKey(kind, now));
+  if (!old || old.voice === voice) return old ?? null;
+  const changed = { ...old, voice, audio: old.parts.map(() => null) };
+  await db.radio.put(changed);
+  return changed;
+}
+
+/** ほかの番組でもう話した記事。同じ話を繰り返さないために使う */
+export async function heardIds(kind: ShowKind, now: number): Promise<Set<string>> {
+  const mine = showKey(kind, now);
+  return new Set((await db.radio.toArray()).filter((s) => s.day !== mine).flatMap((s) => s.items.map((i) => i.id)));
+}
+
+/** 原稿をAIに頼んで、番組を作る */
+export async function writeShow(kind: ShowKind, list: Article[], voice: string, now: number): Promise<RadioShow> {
+  const day = showKey(kind, now);
+  const { parts } = await askAi({ task: 'radio', show: kind, greeting: greeting(now), items: list.map(toItem) });
   const show: RadioShow = {
     day, voice, parts, audio: parts.map(() => null), at: now,
     items: list.map((a) => ({ id: a.id, title: a.title, source: a.source })),

@@ -1,45 +1,59 @@
-/** 樽見ゲン。樽のふたを背にした、ねじり鉢巻とヘッドホンのおじさん（このアプリのための絵） */
+/** 樽見ゲン。樽のふたを背にした、銀髪と整えたひげの語り手（このアプリのための絵） */
 export function Gen({ size = 72, talking = false }: { size?: number; talking?: boolean }) {
   return (
-    <svg className={`gen${talking ? ' talking' : ''}`} width={size} height={size} viewBox="0 0 120 120" aria-hidden>
+    <svg className={`gen${talking ? ' talking' : ''}`} width={size} height={size} viewBox="0 0 240 240" aria-hidden>
       <defs>
-        <clipPath id="gen-lid"><circle cx="60" cy="60" r="53" /></clipPath>
+      <clipPath id="gen-face"><path d="M77 92c-2 28 2 48 12 64 9 16 19 26 31 26s22-10 31-26c10-16 14-36 12-64-2-25-18-38-43-38S79 67 77 92z" /></clipPath>
+      <clipPath id="gen-lid"><circle cx="120" cy="120" r="108" /></clipPath>
+      <linearGradient id="gen-hair" x1="0" y1="0" x2="1" y2=".9"><stop offset="0" stopColor="#eef0f4" /><stop offset="1" stopColor="#9aa0ae" /></linearGradient>
       </defs>
-      {/* 樽のふた */}
-      <circle cx="60" cy="60" r="59" fill="#6a4320" />
-      <circle cx="60" cy="60" r="53" fill="#d9983f" />
+      {/* ウイスキー樽のふた */}
+      <circle cx="120" cy="120" r="119" fill="#d0913f" />
+      <circle cx="120" cy="120" r="109" fill="#5a3319" />
       <g clipPath="url(#gen-lid)">
-        <path d="M7 0h15v120H7zM43 0h17v120H43zM79 0h15v120H79z" fill="#cc8a33" />
-        <path d="M22 0v120M43 0v120M60 0v120M79 0v120M94 0v120" stroke="#a96c25" strokeWidth="1.4" />
-        {/* 半纏 */}
-        <path d="M16 124c2-23 17-32 34-34h20c17 2 32 11 34 34z" fill="#27447c" />
-        <path d="M48 90l12 20 12-20 5 1-13 33h-8L43 91z" fill="#f3ead9" />
-        <path d="M43 91l5-1 12 20-3 14h-6zM77 91l-5-1-12 20 3 14h6z" fill="#16294f" />
-        <path d="M51 78h18v14c-4 7-14 7-18 0z" fill="#dba274" />
+      <path d="M12 0h34v240H12zM84 0h36v240H84zM158 0h32v240h-32z" fill="#663c20" />
+      <path d="M46 0v240M84 0v240M120 0v240M158 0v240M190 0v240" stroke="#40230f" strokeWidth="2" />
+      <g transform="translate(2.4 -13) scale(.98)">
+      {/* ヘッドホンのバンド（髪の後ろ） */}
+      <path d="M70 116C54-4 186-4 170 116" stroke="#10131a" strokeWidth="9" fill="none" />
+      {/* 紺のジャケットと、襟を開けた白いシャツ */}
+      <path d="M-8 280c0-54 24-70 54-79l44-14h60l44 14c30 9 54 25 54 79z" fill="#232c40" />
+      <path d="M96 162h48v28l-24 44-24-44z" fill="#d9a176" />
+      <path d="M96 170c14 16 34 16 48 0v14c-12 12-36 12-48 0z" fill="#b67c54" />
+      <path d="M93 180l-13 14 26 72h28l26-72-13-14-27 54z" fill="#fbfaf6" />
+      <path d="M93 180l-13 14 13 26 16-10zM147 180l13 14-13 26-16-10z" fill="#ffffff" />
+      <path d="M93 220l16-10-3-6M147 220l-16-10 3-6" stroke="#cfd2da" strokeWidth="2" fill="none" />
+      <path d="M79 190l-25 13 1 21 14 2-7 9 44 42 9-7zM161 190l25 13-1 21-14 2 7 9-44 42-9-7z" fill="#465679" />
+      <path d="M55 224l14 2-7 9M185 224l-14 2 7 9" stroke="#1a2131" strokeWidth="2.4" fill="none" />
+      <path d="M187 247l16-7 5 9-20 5z" fill="#f2b04c" />
+      <path d="M77 92c-2 28 2 48 12 64 9 16 19 26 31 26s22-10 31-26c10-16 14-36 12-64-2-25-18-38-43-38S79 67 77 92z" fill="#efbf96" />
+      {/* 頬の影と、短く整えたひげ */}
+      <g clipPath="url(#gen-face)">
+      <path d="M75 124c4 13 10 21 18 27-3 5-7 7-11 7-4-10-6-20-7-34zM165 124c-4 13-10 21-18 27 3 5 7 7 11 7 4-10 6-20 7-34z" fill="#d99e72" opacity=".55" />
+      <path d="M70 100v90h100v-90l-10 22c-3 15-7 27-14 34-3 4-7 6-12 7-4-3-24-3-28 0-5-1-9-3-12-7-7-7-11-19-14-34z" fill="#767c8a" />
       </g>
-      {/* 顔 */}
-      <ellipse cx="60" cy="60" rx="25" ry="27" fill="#f2be91" />
-      <path d="M35 52c-2-22 12-31 25-31s27 9 25 31c-3-6-5-8-8-9H43c-3 1-5 3-8 9z" fill="#4a4a55" />
-      <path d="M35 56c0 8 1 13 3 17l3-3-2-15zM85 56c0 8-1 13-3 17l-3-3 2-15z" fill="#6c6c78" />
-      {/* ねじり鉢巻 */}
-      <path d="M34 45c8-6 44-6 52 0l-1 7c-9-5-41-5-50 0z" fill="#fbf7ee" />
-      <path d="M41 42l5 7M51 40l4 7M62 40l3 7M73 41l2 7" stroke="#d8cdb6" strokeWidth="2" strokeLinecap="round" />
-      <path d="M82 43l11-7 1 8-9 3zM84 48l11 4-6 6-7-6z" fill="#fbf7ee" />
-      {/* 眉と目と頬 */}
-      <path d="M42 57c3-4 9-4 12-1M66 56c3-3 9-3 12 1" stroke="#3b3b45" strokeWidth="3.6" strokeLinecap="round" fill="none" />
-      <path d="M44 65c2-3 7-3 9 0M67 65c2-3 7-3 9 0" stroke="#33262a" strokeWidth="2.6" strokeLinecap="round" fill="none" />
-      <circle cx="43" cy="72" r="4.6" fill="#ec8f74" opacity=".65" />
-      <circle cx="77" cy="72" r="4.6" fill="#ec8f74" opacity=".65" />
-      <path d="M56 69c1 5 7 5 8 0" stroke="#d1935f" strokeWidth="2.4" strokeLinecap="round" fill="none" />
-      {/* 口 */}
-      <path className="gen-open" d="M50 77c6 3 14 3 20 0 0 9-5 13-10 13s-10-4-10-13z" fill="#7c2b2b" />
-      <path className="gen-shut" d="M50 78c6 6 14 6 20 0" stroke="#7c2b2b" strokeWidth="2.8" strokeLinecap="round" fill="none" />
+      <path d="M100 147c5-9 15-12 20-8 5-4 15-1 20 8-7-3-13-4-20-3-7-1-13 0-20 3z" fill="#767c8a" />
+      {/* 後ろへ流した銀髪 */}
+      <path d="M72 112c-9-32-4-62 24-75 24-11 56-5 67 17 8 15 8 38 4 58l-6-2c1-16-2-27-9-36-18 4-34 1-48-8-14 8-24 22-26 44z" fill="url(#gen-hair)" />
+      <path d="M104 66c-2-12 6-22 22-26M112 70c2-12 14-21 34-20M124 73c6-9 18-13 33-10M94 60c-9 6-15 17-17 30" stroke="#8a90a0" strokeWidth="2.8" strokeLinecap="round" fill="none" />
+      <path d="M103 66c-9 8-10 17-5 25" stroke="#d5d9e1" strokeWidth="3.6" strokeLinecap="round" fill="none" />
+      {/* 眉・目・鼻 */}
+      <path d="M84 104c7-8 17-9 27-3l-1 5c-9-4-17-4-25 1zM156 104c-7-8-17-9-27-3l1 5c9-4 17-4 25 1z" fill="#454a56" />
+      <path d="M89 117c6-5 15-4 20 1-6 3-15 3-20-1zM151 117c-6-5-15-4-20 1 6 3 15 3 20-1z" fill="#fff" />
+      <path d="M95.500 114.500h9c0 4-1.500 6-4.500 6s-4.500-2-4.500-6zM135.500 114.500h9c0 4-1.500 6-4.500 6s-4.500-2-4.500-6z" fill="#2e1f19" />
+      <path d="M85 118c6-7 17-8 25 0M155 118c-6-7-17-8-25 0" stroke="#2e1f19" strokeWidth="3.2" strokeLinecap="round" fill="none" />
+      <path d="M121 112c2 9 6 14 4 19-3 3-8 3-11 0" stroke="#c0855c" strokeWidth="2.8" strokeLinecap="round" fill="none" />
+      <g className="gen-open">
+      <path d="M103 150c10 3 24 3 35-1 0 13-7 19-17 19s-17-6-18-18z" fill="#6d2326" />
+      <path d="M105 151c10 2 21 2 31-1l-1 6c-9 2-20 2-29 0z" fill="#fff" />
+      </g>
+      <path className="gen-shut" d="M104 151c11 6 25 5 35-4" stroke="#6d3a30" strokeWidth="3.6" strokeLinecap="round" fill="none" />
       {/* ヘッドホンとマイク */}
-      <path d="M33 60C30 24 90 24 87 60" stroke="#23262f" strokeWidth="5" fill="none" />
-      <rect x="27" y="54" width="11" height="20" rx="5.5" fill="#e9574f" />
-      <rect x="82" y="54" width="11" height="20" rx="5.5" fill="#e9574f" />
-      <path d="M33 73c1 11 7 15 14 15" stroke="#23262f" strokeWidth="2.6" fill="none" />
-      <circle cx="49" cy="88" r="3.4" fill="#23262f" />
+      <rect x="54" y="94" width="23" height="46" rx="10" fill="#10131a" /><rect x="163" y="94" width="23" height="46" rx="10" fill="#10131a" />
+      <path d="M60 106v22M180 106v22" stroke="#f2b04c" strokeWidth="4.500" strokeLinecap="round" />
+      <path d="M66 139c1 22 10 33 27 34" stroke="#10131a" strokeWidth="4" fill="none" /><circle cx="96" cy="173" r="6" fill="#10131a" />
+      </g>
+      </g>
     </svg>
   );
 }

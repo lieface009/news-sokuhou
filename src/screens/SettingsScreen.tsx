@@ -208,7 +208,7 @@ function AiPanel() {
         <Volume2 size={18} aria-hidden /> {busy === 'voice' ? '声を作っています' : '声を試し聞きする'}
       </button>
       <p className="note">{saved ? '新しく声を作れるのは1分に3回まで。一度聞いた声は、すぐ聞き直せます。' : '合言葉を登録すると、試し聞きを押せるようになります。'}</p>
-      <p className="note">Vercelの APP_PASSCODE に決めた合言葉です。要約する論文、調べる言葉と前後の文、番組で読む記事、くらべる記事の見出しがGoogleのGeminiに送られます。無料枠では、Googleの製品改善に使われます。好みや読んだ記録は送りません。</p>
+      <p className="note">Vercelの APP_PASSCODE に決めた合言葉です。要約する論文、調べる言葉と前後の文、番組で読む記事（週末のまとめでは、1週間に保存した記事）、くらべる記事の見出しがGoogleのGeminiに送られます。無料枠では、Googleの製品改善に使われます。好みや読んだ記録は送りません。</p>
     </section>
   );
 }
