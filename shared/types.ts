@@ -19,6 +19,8 @@ export interface FeedResponse {
 
 export interface FeedError {
   error: string;
+  /** 無料枠の「1分に何回」に当たった時、あと何秒待てばよいか */
+  retryAfter?: number;
 }
 
 export interface PaperSummary {

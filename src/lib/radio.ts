@@ -1,5 +1,5 @@
 import type { RadioItem, RadioPart } from '../../shared/types';
-import { askAi, makeVoice } from './ai';
+import { AiFail, askAi, makeVoice } from './ai';
 import { db, type Article, type RadioShow } from './db';
 import { newsDay } from './morning';
 import type { Story } from './rank';
@@ -77,16 +77,56 @@ export async function prepareShow(list: Article[], voice: string, now: number): 
   return show;
 }
 
-export async function partAudio(show: RadioShow, i: number): Promise<Blob> {
-  const saved = (await db.radio.get(show.day))?.audio[i];
-  if (saved) return saved;
-  const blob = await makeVoice(show.parts[i].text, show.voice);
-  await db.transaction('rw', db.radio, async () => {
-    const now = await db.radio.get(show.day);
-    if (now && now.at === show.at && now.voice === show.voice) {
-      now.audio[i] = blob;
-      await db.radio.put(now);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const making = new Map<string, Promise<Blob>>(); // 今作っている声。同じ所を二重に頼まない
+const waiting = new Set<string>(); // 無料枠が空くのを待っている所
+
+const keyOf = (show: RadioShow, i: number) => [show.day, show.at, show.voice, i].join('|');
+const savedAudio = async (show: RadioShow, i: number) => {
+  const now = await db.radio.get(show.day);
+  return now && now.at === show.at && now.voice === show.voice ? (now.audio[i] ?? null) : null;
+};
+
+/**
+ * 1つ分の声。声の無料枠は「1分に3回まで」（2026-12-23 に確認）なので、当たったら待って同じ声で作る。
+ * 今すぐ聞く時は20秒まで、裏で先に作る時は90秒まで待つ。それより長ければ軽い方の声になる
+ */
+async function make(show: RadioShow, i: number, maxWait: number): Promise<Blob> {
+  const key = keyOf(show, i);
+  for (let tries = 0; ; tries++) {
+    try {
+      const blob = await makeVoice(show.parts[i].text, show.voice, tries < 3 ? maxWait : 0);
+      await db.transaction('rw', db.radio, async () => {
+        const now = await db.radio.get(show.day);
+        if (now && now.at === show.at && now.voice === show.voice) {
+          now.audio[i] = blob;
+          await db.radio.put(now);
+        }
+      });
+      return blob;
+    } catch (e) {
+      if (!(e instanceof AiFail) || e.retryAfter === undefined || tries >= 3) throw e;
+      waiting.add(key);
+      await sleep((e.retryAfter + 1) * 1000);
+      waiting.delete(key);
+      const done = await savedAudio(show, i); // 待つ間に、別の所で出来ていたら使う
+      if (done) return done;
     }
-  });
-  return blob;
+  }
+}
+
+export async function partAudio(show: RadioShow, i: number, ahead = false): Promise<Blob> {
+  const done = await savedAudio(show, i);
+  if (done) return done;
+  const key = keyOf(show, i), now = making.get(key);
+  // 裏で作っている最中なら受け取る。長く待っている所なら、待たずに自分で頼む
+  if (now && (ahead || !waiting.has(key))) return now;
+  const job = make(show, i, ahead ? 90 : 20).finally(() => { if (making.get(key) === job) making.delete(key); });
+  making.set(key, job);
+  return job;
+}
+
+/** 聞いている間に、残りの声を順番に用意しておく。途中で聞くのをやめたら、そこで止める */
+export async function prepareRest(show: RadioShow, alive: () => boolean): Promise<void> {
+  for (let i = 0; i < show.parts.length && alive(); i++) await partAudio(show, i, true);
 }

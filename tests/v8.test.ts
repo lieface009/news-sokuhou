@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as aiStatus, POST as ai } from '../api/ai';
+import { retrySeconds } from '../api/_lib/gemini';
 import { arxivUrl, epmcUrl, inAbstract, parseEpmc, plainWords, GET as papers } from '../api/papers';
 import { parseArxiv } from '../api/_lib/parseFeed';
 import { POST as voice } from '../api/voice';
@@ -10,8 +11,8 @@ import { SOURCES } from '../shared/sources';
 import { exportData, importData } from '../src/lib/actions';
 import { looksLikeKey } from '../shared/pass';
 import { askAi, getPass, setPass } from '../src/lib/ai';
-import { db, type Article } from '../src/lib/db';
-import { greeting, pickShow, plainScript, prepareShow, spread } from '../src/lib/radio';
+import { db, type Article, type RadioShow } from '../src/lib/db';
+import { greeting, partAudio, pickShow, plainScript, prepareRest, prepareShow, spread } from '../src/lib/radio';
 import { refresh } from '../src/lib/refresh';
 import { addOwnTerm, lookUp, pieces } from '../src/lib/terms';
 import { inJapanese, splitText, untranslated } from '../src/lib/translate';
@@ -127,6 +128,20 @@ describe('AIの受け口', () => {
     expect((await send(ai, { task: 'translate', items: [{ title: 'a' }] })).status).toBe(502);
     expect((await send(ai, { task: 'constructor' })).status).toBe(400);
   });
+  it('声の回数制限：待てる長さなら待ち時間を返し、長ければ軽い方の声で作る', async () => {
+    const limit = (s: string) => Response.json({ error: { message: `Rate limit exceeded for model x (limit: 3 requests per minute on Free Tier). Please retry in ${s} or upgrade`, code: 'too_many_requests' } }, { status: 429 });
+    const wav = () => Response.json({ steps: [{ type: 'model_output', content: [{ type: 'audio', data: Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(2000)]).toString('base64') }] }] });
+    replies = [limit('53s')];
+    const r = await send(voice, { text: 'あ', maxWait: 90 });
+    expect([r.status, await r.json()]).toEqual([429, { error: expect.stringContaining('53秒'), retryAfter: 53 }]);
+    expect(calls).toHaveLength(1);
+    replies = [limit('53s'), wav()];
+    expect((await send(voice, { text: 'あ', maxWait: 20 })).status).toBe(200);
+    expect(calls.at(-1)!.body.model).toBe('gemini-3.8-flash-lite-tts');
+    replies = [limit('1h2m3s'), limit('1h2m3s')];
+    expect((await send(voice, { text: 'あ' })).status).toBe(429);
+    expect([retrySeconds('retry in 1m5.2s'), retrySeconds('nope')]).toEqual([66, null]);
+  });
   it('音声：WAVをそのまま流し、原稿の指示タグを外す', async () => {
     const wav = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(200_000, 7)]);
     replies = [Response.json({ steps: [{ type: 'model_output', content: [{ type: 'audio', data: wav.toString('base64') }] }] })];
@@ -198,6 +213,35 @@ describe('ラジオと用語', () => {
     const s = await prepareShow([art('b')], 'Achird', NOW);
     expect(f).toHaveBeenCalledTimes(1);
     expect([s.voice, s.items[0].title]).toEqual(['Achird', 'a']);
+  });
+  it('声の用意：回数制限に当たったら待って同じ声で続け、同じ所を二重に頼まない', async () => {
+    await setPass('p');
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const show: RadioShow = { day: 'd', voice: 'Sadachbia', at: 1, items: [], audio: [null, null, null], parts: ['一', '二', '三'].map((text) => ({ heading: '', text })) };
+      await db.radio.put(show);
+      const asked: string[] = [];
+      let limited = 1;
+      vi.stubGlobal('fetch', vi.fn(async (_: string, o: RequestInit) => {
+        const { text } = JSON.parse(o.body as string);
+        asked.push(text);
+        if (text === '三' && limited-- > 0) return Response.json({ error: '待って', retryAfter: 40 }, { status: 429 });
+        return new Response(new Uint8Array(10));
+      }));
+      const [a, b] = await Promise.all([partAudio(show, 0), partAudio(show, 0)]);
+      expect(a.size + b.size).toBe(20);
+      const rest = prepareRest(show, () => true);
+      await vi.waitFor(() => expect(asked).toEqual(['一', '二', '三']));
+      await new Promise((r) => setImmediate(r));
+      await vi.advanceTimersByTimeAsync(41_000);
+      await rest;
+      expect(asked).toEqual(['一', '二', '三', '三']);
+      expect((await db.radio.get('d'))!.audio.every(Boolean)).toBe(true);
+      await prepareRest(show, () => true);
+      expect(asked).toHaveLength(4); // 出来ている声は作り直さない
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('続く漢字・カタカナは1語にまとめ、助詞は押せない', () => {
     const p = pieces('植物由来タンパク質の発酵を調べた。');

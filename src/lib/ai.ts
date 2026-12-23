@@ -11,9 +11,11 @@ export class NoPass extends Error {}
 /** サーバーが断った時。401 は合言葉違い */
 export class AiFail extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  retryAfter?: number;
+  constructor(message: string, status: number, retryAfter?: number) {
     super(message);
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -32,7 +34,7 @@ async function post(path: string, body: object, pass?: string): Promise<Response
       await setPass(''); // 覚えていた合言葉が古くなった。設定で入れ直せるようにする
       throw new AiFail('合言葉が変わったようです。設定で入れ直してください', 401);
     }
-    throw new AiFail(e?.error ?? `AIが応答しませんでした（${res.status}）`, res.status);
+    throw new AiFail(e?.error ?? `AIが応答しませんでした（${res.status}）`, res.status, e?.retryAfter);
   }
   return res;
 }
@@ -53,6 +55,7 @@ export async function setupProblem(): Promise<string | null> {
   return null;
 }
 
-export async function makeVoice(text: string, voice: string): Promise<Blob> {
-  return new Blob([await (await post('/api/voice', { text, voice })).arrayBuffer()], { type: 'audio/wav' });
+/** maxWait：上の質の声が、この秒数以内に使えるなら切り替えずに待ち時間を知らせてもらう */
+export async function makeVoice(text: string, voice: string, maxWait: number): Promise<Blob> {
+  return new Blob([await (await post('/api/voice', { text, voice, maxWait })).arrayBuffer()], { type: 'audio/wav' });
 }

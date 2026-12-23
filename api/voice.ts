@@ -14,7 +14,8 @@ export async function POST(request: Request): Promise<Response> {
     const key = await checkPass(b.pass);
     const text = typeof b.text === 'string' ? b.text.replace(/[<>]/g, '').trim() : ''; // <laugh> などの指示を原稿に混ぜない
     if (!text || text.length > 700) throw new AiError('読む文章の長さが正しくありません', 400);
-    const wav = await speak(key, text, isVoice(b.voice) ? b.voice : 'Sadachbia', STYLE);
+    const wav = await speak(key, text, isVoice(b.voice) ? b.voice : 'Sadachbia', STYLE,
+      typeof b.maxWait === 'number' ? Math.min(90, b.maxWait) : 0);
     // 1分を超える音声は大きいので、少しずつ流して送る
     let at = 0;
     const stream = new ReadableStream<Uint8Array>({

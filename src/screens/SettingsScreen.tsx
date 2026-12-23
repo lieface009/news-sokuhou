@@ -132,6 +132,9 @@ export function SettingsScreen() {
   );
 }
 
+/** 一度作った試し聞きは、アプリを閉じるまで使い回す（無料枠は1分に3回まで） */
+const samples = new Map<string, Blob>();
+
 function AiPanel() {
   const f = useFeed();
   const saved = useLiveQuery(getPass);
@@ -165,7 +168,10 @@ function AiPanel() {
   const listen = async () => {
     setBusy('voice');
     await f.attempt(async () => {
-      const url = URL.createObjectURL(await makeVoice('おはようございます。今朝も元気にいきましょう。まずは、気になるニュースからです。', f.settings.voice));
+      const { voice } = f.settings;
+      let blob = samples.get(voice);
+      if (!blob) samples.set(voice, (blob = await makeVoice('おはようございます。今朝も元気にいきましょう。まずは、気になるニュースからです。', voice, 90)));
+      const url = URL.createObjectURL(blob);
       const el = new Audio(url);
       el.onended = () => URL.revokeObjectURL(url);
       await el.play();
@@ -198,7 +204,7 @@ function AiPanel() {
       <button className="btn" disabled={!saved || !!busy} onClick={() => void listen()}>
         <Volume2 size={18} aria-hidden /> {busy === 'voice' ? '声を作っています' : '声を試し聞きする'}
       </button>
-      {!saved && <p className="note">合言葉を登録すると、試し聞きを押せるようになります。</p>}
+      <p className="note">{saved ? '新しく声を作れるのは1分に3回まで。一度聞いた声は、すぐ聞き直せます。' : '合言葉を登録すると、試し聞きを押せるようになります。'}</p>
       <p className="note">Vercelの APP_PASSCODE に決めた合言葉です。要約する論文、調べる言葉と前後の文、番組で読む記事がGoogleのGeminiに送られます。無料枠では、Googleの製品改善に使われます。好みや読んだ記録は送りません。</p>
     </section>
   );

@@ -3,7 +3,7 @@ import type { RadioPart } from '../../shared/types';
 import { getPass } from '../lib/ai';
 import type { RadioShow } from '../lib/db';
 import { DeviceVoice } from '../lib/deviceVoice';
-import { partAudio, pickShow, plainScript, prepareShow } from '../lib/radio';
+import { partAudio, pickShow, plainScript, prepareRest, prepareShow } from '../lib/radio';
 import { RadioContext, type RadioState } from './useRadio';
 import { useFeed } from './useFeed';
 
@@ -21,6 +21,8 @@ export function RadioProvider({ children }: { children: ReactNode }) {
   const device = useRef<DeviceVoice | null>(null);
   const show = useRef<RadioShow | null>(null);
   const run = useRef(0); // 新しい再生を始めたら、前の用意の結果は捨てる
+  const program = useRef(0); // 番組を始める・終えるたびに変わる
+  const ahead = useRef(-1); // 残りの声を用意し始めた番組
   const url = useRef('');
   const playPart = useRef<(i: number, all: RadioPart[]) => Promise<void>>(async () => {});
 
@@ -31,6 +33,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const stop = useCallback(() => {
+    program.current++;
     silence();
     if (url.current) URL.revokeObjectURL(url.current);
     url.current = '';
@@ -87,11 +90,16 @@ export function RadioProvider({ children }: { children: ReactNode }) {
       } catch {
         if (id === run.current) setPhase('paused'); // 自動で始められない時は、再生ボタンを押してもらう
       }
-      if (i + 1 < all.length && id === run.current) void partAudio(s, i + 1).catch(() => {}); // 次を先に用意する
+      // 最初の声が出たら、残りを裏で用意する
+      if (id === run.current && ahead.current !== program.current) {
+        const mine = (ahead.current = program.current);
+        void prepareRest(s, () => mine === program.current).catch(() => {});
+      }
     };
   }, [silence, speakOnDevice, onEnd, toast]);
 
   const start = useCallback(async () => {
+    program.current++;
     silence();
     const id = run.current;
     const list = pickShow(stories, overseas, (x) => reads.has(x), now);
@@ -159,7 +167,10 @@ export function RadioProvider({ children }: { children: ReactNode }) {
     m.setActionHandler('previoustrack', index > 0 ? () => go(index - 1) : null);
   }, [phase, parts, index, toggle, go]);
 
-  useEffect(() => silence, [silence]);
+  useEffect(() => () => {
+    program.current++;
+    silence();
+  }, [silence]);
 
   const value = useMemo<RadioState>(
     () => ({ phase, parts, index, items, by, start: () => void start(), toggle, go, stop }),
