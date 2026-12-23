@@ -1,4 +1,5 @@
 import type { AiResults } from '../shared/types.js';
+import { HOST } from '../shared/host.js';
 import { AiError, askJson, checkPass, failed, readBody, setupStatus } from './_lib/gemini.js';
 
 export const config = { maxDuration: 120 };
@@ -50,6 +51,32 @@ async function translate(key: string, b: Record<string, unknown>): Promise<AiRes
   return { items: r.map((x, i) => ({ title: need(x.title, 500), excerpt: items[i].excerpt ? clean(x.excerpt, 4000) || null : null })) };
 }
 
+async function keys(key: string, b: Record<string, unknown>): Promise<AiResults['keys']> {
+  const title = clean(b.title, 500);
+  if (!title) throw new AiError('記事の題がありません', 400);
+  const r = rec(await askJson(key,
+    `ニュース記事と同じ話題の報道や、関係する論文を探すための検索語を作ります。${DATA_ONLY}
+ja：日本語のニュース検索に使う語。固有名詞を優先し、2〜3語を空白で区切る。en：英語のニュース検索に使う語。2〜4語を空白で区切る。
+paper：この話題に関係する研究を探す英語の専門用語。1〜3語で、広すぎず狭すぎない語にする。研究と関係のない話題（人事、訴訟、決算、事件など）なら空にする。
+field：paperの分野。生物・食品・医学・環境なら epmc、AI・情報・物理・宇宙・半導体なら arxiv。
+引用符や記号は使わないでください。`,
+    JSON.stringify({ title, excerpt: clean(b.excerpt, 600) }), obj({ ja: str, en: str, paper: str, field: { type: 'string', enum: ['epmc', 'arxiv'] } })));
+  const words = (v: unknown, max: number) => clean(v, max).replace(/["'“”「」()]/g, ' ').replace(/\s+/g, ' ').trim();
+  return { ja: need(words(r.ja, 50), 50), en: need(words(r.en, 80), 80), paper: words(r.paper, 80), field: r.field === 'arxiv' ? 'arxiv' : 'epmc' };
+}
+
+async function compare(key: string, b: Record<string, unknown>): Promise<AiResults['compare']> {
+  const titles = (v: unknown) => (Array.isArray(v) ? v : []).slice(0, 6).map((x) => clean(x, 300)).filter(Boolean);
+  const home = titles(b.home), abroad = titles(b.abroad);
+  if (!home.length || !abroad.length) throw new AiError('くらべる記事が足りません', 400);
+  const r = rec(await askJson(key,
+    `同じ話題を報じた、国内（日本語）と海外（英語）のニュースの見出しだけを読みくらべます。${DATA_ONLY}
+common：どちらも伝えていること。home：国内の見出しが重く見ている点。abroad：海外の見出しが重く見ている点。それぞれ日本語の1文で、60文字以内。
+見出しから分かることだけを書き、理由や意図を推測しないでください。違いがはっきりしない時は「大きな違いは見えない」と書きます。話題がそろっていない時は、commonにそう書いてください。`,
+    JSON.stringify({ home, abroad }), obj({ common: str, home: str, abroad: str })));
+  return { common: need(r.common, 200), home: need(r.home, 200), abroad: need(r.abroad, 200) };
+}
+
 async function radio(key: string, b: Record<string, unknown>): Promise<AiResults['radio']> {
   const items = list(b.items).slice(0, 12).map((i) => ({
     title: clean(i.title, 300), excerpt: clean(i.excerpt, 700), source: clean(i.source, 60),
@@ -57,11 +84,11 @@ async function radio(key: string, b: Record<string, unknown>): Promise<AiResults
   })).filter((i) => i.title);
   if (!items.length) throw new AiError('読む記事がありません', 400);
   const r = list(rec(await askJson(key,
-    `あなたはラジオの構成作家です。明るくて親しみやすい、おじさんパーソナリティが1人で話す原稿を日本語で書きます。${DATA_ONLY}
+    `あなたはラジオの構成作家です。番組「${HOST.program}」の原稿を日本語で書きます。話すのは${HOST.name}1人。発酵とお酒と植物が好きな、明るくて世話好きなおじさんです。${DATA_ONLY}
 全体で1300〜1600文字（読むと4分前後）。資料が少なければ、引きのばさず短くします。ちょうど4つのpartsに分け、1つは450文字以内にします。
-1つ目は渡されたgreetingのあいさつから始め、最後のpartは短い締めの言葉で終えます。
+1つ目は、渡されたgreetingのあいさつと「${HOST.hello}」で始めます。最後のpartは「${HOST.bye}」で終えます。名乗るのはこの2回だけにします。
 話し言葉で、1文を短くします。記事ごとに「〇〇によると」と配信元を言います。同じ話題はまとめます。
-審査前の論文は、そう伝えます。事故・病気・死亡・災害の話は、ふざけずに落ち着いて話します。感想は一言までにし、事実と混ぜません。
+審査前の論文は、そう伝えます。事故・病気・死亡・災害の話は、ふざけずに落ち着いて話します。ゲンさんらしい感想は、番組全体で2つまで、短く入れてよいです。事実とは混ぜません。
 耳で聞いて分かるように、記号・URL・かっこ書きは使わず、英字の略語は読みやすく言いかえます。headingは画面に出す12文字以内の見出しです。`,
     JSON.stringify({ greeting: clean(b.greeting, 60), items }), obj({ parts: arr(obj({ heading: str, text: str })) }))).parts);
   const parts = r.slice(0, 6).map((p) => ({ heading: clean(p.heading, 30) || 'ニュース', text: clean(p.text, 700) })).filter((p) => p.text);
@@ -78,7 +105,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const b = await readBody(request, 60_000);
     const key = await checkPass(b.pass);
-    const run = { paper, term, translate, radio, check: async () => ({ ok: true as const }) };
+    const run = { paper, term, translate, radio, keys, compare, check: async () => ({ ok: true as const }) };
     if (typeof b.task !== 'string' || !Object.hasOwn(run, b.task)) throw new AiError('頼む内容の指定が正しくありません', 400);
     return Response.json(await run[b.task as keyof typeof run](key, b), { headers: { 'cache-control': 'no-store' } });
   } catch (e) {

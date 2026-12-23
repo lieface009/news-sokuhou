@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { PaperSummary, RadioPart, TermAnswer } from '../../shared/types';
+import type { Compared, PaperSummary, RadioPart, SearchKeys, TermAnswer } from '../../shared/types';
 import type { VoiceId } from '../../shared/voices';
 
 export type Priority = 'high' | 'normal' | 'low';
@@ -56,6 +56,23 @@ export interface Term extends TermAnswer {
   memo: string;
   from: { title: string; url: string } | null;
   byAi: boolean;
+  at: number;
+}
+
+export interface NewsLink {
+  title: string;
+  url: string;
+  source: string;
+  at: number | null;
+}
+
+/** 記事ごとに調べた、国内外の報道と関係する論文。調べ直さなくて済むように残す */
+export interface More {
+  id: string;
+  keys: SearchKeys;
+  news: { home: NewsLink[]; abroad: NewsLink[]; compared: Compared | null } | null;
+  /** 論文の記事id。null はまだ探していない */
+  papers: string[] | null;
   at: number;
 }
 
@@ -143,6 +160,7 @@ export class AppDatabase extends Dexie {
   notes!: Table<PaperNote, string>;
   terms!: Table<Term, string>;
   radio!: Table<RadioShow, string>;
+  more!: Table<More, string>;
 
   constructor(name = 'NewsSokuhoDB') {
     super(name);
@@ -199,6 +217,8 @@ export class AppDatabase extends Dexie {
     });
     // V8：海外デスク・用語メモ・ラジオ
     this.version(4).stores({ ja: 'id', notes: 'id', terms: 'id, at', radio: 'day' });
+    // V9：国内外くらべと、関係する論文
+    this.version(5).stores({ more: 'id' });
   }
 }
 

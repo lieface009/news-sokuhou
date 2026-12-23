@@ -9,11 +9,13 @@ import { resolveTarget } from '../api/feed';
 import { SHELF_FEEDS, SHELVES } from '../shared/shelves';
 import { SOURCES } from '../shared/sources';
 import { exportData, importData } from '../src/lib/actions';
+import { forVoice } from '../shared/host';
 import { looksLikeKey } from '../shared/pass';
 import { askAi, getPass, setPass } from '../src/lib/ai';
 import { db, type Article, type RadioShow } from '../src/lib/db';
 import { greeting, partAudio, pickShow, plainScript, prepareRest, prepareShow, spread } from '../src/lib/radio';
 import { refresh } from '../src/lib/refresh';
+import { compareNews, plainWordsOf, relatedPapers, relevant } from '../src/lib/more';
 import { addOwnTerm, lookUp, pieces } from '../src/lib/terms';
 import { inJapanese, splitText, untranslated } from '../src/lib/translate';
 
@@ -123,6 +125,17 @@ describe('AIの受け口', () => {
     const r = await send(ai, { task: 'term', word: 'ATP' });
     expect([r.status, ((await r.json()) as { error: string }).error]).toEqual([429, expect.stringContaining('無料枠の上限')]);
   });
+  it('くらべる言葉：引用符を外し、知らない分野は生物側で探す', async () => {
+    replies = [text({ ja: '「半導体」 密輸', en: '"chip smuggling"', paper: '', field: 'xyz' })];
+    expect(await (await send(ai, { task: 'keys', title: 'T' })).json()).toEqual({ ja: '半導体 密輸', en: 'chip smuggling', paper: '', field: 'epmc' });
+    expect((await send(ai, { task: 'compare', home: ['a'], abroad: [] })).status).toBe(400);
+  });
+  it('ラジオの原稿は、樽見ゲンとして頼む', async () => {
+    replies = [text({ parts: [{ heading: 'h', text: 't' }] })];
+    await send(ai, { task: 'radio', greeting: 'おはようございます', items: [{ title: 'a', source: 's', kind: 'home' }] });
+    expect(calls[0].body.system_instruction).toContain('樽見ゲンです。');
+    expect(forVoice('樽見ゲンです。')).toBe('たるみゲンです。');
+  });
   it('件数の合わない訳、知らない頼みごとを断る', async () => {
     replies = [text({ items: [] })];
     expect((await send(ai, { task: 'translate', items: [{ title: 'a' }] })).status).toBe(502);
@@ -164,6 +177,48 @@ describe('覚えていた合言葉が古くなった時', () => {
   });
 });
 
+describe('もっと知る', () => {
+  beforeEach(async () => { await Promise.all(db.tables.map((x) => x.clear())); });
+  afterEach(() => vi.unstubAllGlobals());
+  const link = (title: string) => ({ title, url: `https://e.com/${title}`, source: 'S', at: 1 });
+
+  it('話題の合う見出しだけ残し、自分自身と重複を除く', () => {
+    const r = relevant(['米下院、半導体の密輸防止法案', '半導体の密輸 とは', '半導体株が上昇', '半導体の密輸 とは', '開いている 半導体 密輸の記事'].map(link), '半導体 密輸', ['開いている半導体密輸の記事']);
+    expect(r.map((x) => x.title)).toEqual(['米下院、半導体の密輸防止法案', '半導体の密輸 とは']);
+    expect(plainWordsOf('エヌビディアの半導体が密輸された疑い', 2)).toBe('エヌビディア 半導体');
+  });
+
+  it('国内外をくらべた結果を残し、開き直しても探し直さない', async () => {
+    await setPass('p');
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (u: string, o?: RequestInit) => {
+      const task = o?.body ? JSON.parse(o.body as string) : null;
+      asked.push(task ? task.task : new URL(u, 'http://x').search);
+      if (task?.task === 'keys') return Response.json({ ja: '半導体 密輸', en: 'chip smuggling', paper: 'koji enzyme', field: 'epmc' });
+      if (task?.task === 'compare') return Response.json({ common: 'c', home: String(task.home.length), abroad: String(task.abroad.length) });
+      const item = (title: string) => ({ title, url: `https://e.com/${title}`, source: 'S', excerpt: 'x', publishedAt: NOW, image: null });
+      if (u.includes('/api/papers')) return Response.json({ title: '', items: u.includes('koji%20enzyme') ? [] : [1, 2, 3, 4].map((x) => item(`paper ${x}`)) });
+      return Response.json({ title: '', items: u.includes('?en=') ? [item('Chip smuggling bill')] : [] });
+    }));
+    const a = art('半導体の密輸を取り締まる法案');
+    const m = await compareNews(a);
+    expect(m.news).toMatchObject({ home: [], compared: { home: '1', abroad: '1' } }); // 開いている記事も国内側に数える
+    expect(m.news!.abroad).toHaveLength(1);
+    const n0 = asked.length;
+    await compareNews(a);
+    expect(asked).toHaveLength(n0);
+    const p = await relatedPapers(a); // 見つからなければ言葉を減らして探す。検索語は作り直さない
+    expect(p.papers).toHaveLength(3);
+    expect(asked.filter((x) => x === 'keys')).toHaveLength(1);
+    expect((await db.articles.get(p.papers![0]))).toMatchObject({ kind: 'paper', shelves: ['search'] });
+    expect((await db.more.get(a.id))?.news).not.toBeNull();
+  });
+
+  it('合言葉も翻訳もない端末では、使える方法を伝える', async () => {
+    await expect(compareNews(art('半導体の話'))).rejects.toThrow('合言葉');
+  });
+});
+
 describe('翻訳', () => {
   it('長い文は切れ目で分け、小数では切らず、文字を落とさない', () => {
     const s = 'It grew 3.5 percent. '.repeat(100);
@@ -200,7 +255,9 @@ describe('ラジオと用語', () => {
     expect(greeting(at)).toBe('おはようございます。12月23日、水曜日です');
     const p = plainScript([art('English', { lang: 'en' }), art('日本語の記事', { excerpt: '一文目。二文目。三文目。' })], at);
     expect(p).toHaveLength(1);
+    expect(p[0].text).toContain('水曜日です。樽見ゲンです。');
     expect(p[0].text).toContain('日本語の記事。一文目。二文目。');
+    expect(p[0].text).toMatch(/樽見ゲンでした。$/);
     expect(p[0].text).not.toContain('三文目');
     expect(plainScript([art('E', { lang: 'en' })], at)).toEqual([]);
   });

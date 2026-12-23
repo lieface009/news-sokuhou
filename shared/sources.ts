@@ -27,5 +27,8 @@ const GOOGLE = 'https://news.google.com/rss';
 const GOOGLE_JA = 'hl=ja&gl=JP&ceid=JP:ja';
 
 export const googleTopUrl = () => `${GOOGLE}?${GOOGLE_JA}`;
+/** 海外の報道を探す。英語版（米国）のGoogleニュース */
+export const googleSearchEnUrl = (q: string) =>
+  `${GOOGLE}/search?q=${encodeURIComponent(`${q} when:7d`)}&hl=en-US&gl=US&ceid=US:en`;
 export const googleSearchUrl = (q: string) =>
   `${GOOGLE}/search?q=${encodeURIComponent(`${q} when:7d`)}&${GOOGLE_JA}`;

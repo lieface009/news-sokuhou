@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { addTopic, editTopic, MAX_TOPICS, placeTopic, splitWords } from '../lib/actions';
 import { db, type Priority, type Topic } from '../lib/db';
 import { risingWords } from '../lib/digest';
 import { matchTopic } from '../lib/rank';
+import { SlotRings } from '../ui/SlotRings';
 import { useFeed } from '../ui/useFeed';
 
 const PRI: { v: Priority; label: string }[] = [{ v: 'high', label: '高' }, { v: 'normal', label: '中' }, { v: 'low', label: '低' }];
@@ -11,6 +13,8 @@ const PRI: { v: Priority; label: string }[] = [{ v: 'high', label: '高' }, { v:
 export function TopicsScreen() {
   const f = useFeed();
   const [text, setText] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const pool = f.topics.filter((t) => t.slot == null);
   const rising = useMemo(() => risingWords(f.articles, f.topics.map((t) => t.text), f.now), [f.articles, f.topics, f.now]);
   const add = async (name: string) => {
     if (await f.attempt(() => addTopic(name), `「${name.trim()}」を追加しました`)) setText('');
@@ -18,9 +22,25 @@ export function TopicsScreen() {
 
   return (
     <>
-      <header className="head"><div><h1>トピック管理</h1><p>{f.topics.length}/{MAX_TOPICS}個</p></div></header>
+      <header className="head">
+        <Link className="icon-btn back" to="/home" aria-label="ホームへ戻る"><ArrowLeft size={22} /></Link>
+        <h1>トピック</h1><p>{f.topics.length}/{MAX_TOPICS}個</p>
+      </header>
+      <SlotRings onEmpty={() => input.current?.focus()} />
+      {pool.length > 0 && (
+        <div className="pool" role="group" aria-label="円に入っていないトピック">
+          {pool.map((t) => (
+            <button key={t.id} className="chip" draggable onDragStart={(e) => e.dataTransfer.setData('text/topic', t.id)}
+              onClick={() => {
+                const free = f.slots.findIndex((x) => !x);
+                if (free >= 0) void f.attempt(() => placeTopic(t.id, free));
+                else f.toast('円がいっぱいです。どれかを外してください');
+              }}>{t.text}</button>
+          ))}
+        </div>
+      )}
       <form className="add-row" onSubmit={(e) => { e.preventDefault(); void add(text); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={40} placeholder="例：半導体、宇宙開発" aria-label="新しいトピック" />
+        <input ref={input} value={text} onChange={(e) => setText(e.target.value)} maxLength={40} placeholder="例：発酵、クラフトビール" aria-label="新しいトピック" />
         <button className="btn primary" disabled={!text.trim()}>追加</button>
       </form>
 
@@ -34,7 +54,7 @@ export function TopicsScreen() {
       <div className="topics">
         {f.topics.map((t) => <TopicRow key={t.id} topic={t} count={f.articles.filter((a) => matchTopic(a, t)).length} />)}
       </div>
-      {f.ready && f.topics.length === 0 && <p className="empty">トピックを追加すると、ホームのスロットに入ります。</p>}
+      {f.ready && f.topics.length === 0 && <p className="empty">トピックを追加すると、円に入ります。3つまで重ねられます。</p>}
     </>
   );
 }
@@ -58,7 +78,7 @@ function TopicRow({ topic, count }: { topic: Topic; count: number }) {
       <summary>
         <i className={topic.slot != null ? 'dot on' : 'dot'} aria-hidden />
         <b>{topic.text}</b>
-        <span>{topic.slot != null ? `スロット${topic.slot + 1}・` : ''}{count}件</span>
+        <span>{topic.slot != null ? `円${topic.slot + 1}・` : ''}{count}件</span>
         <ChevronDown size={18} aria-hidden />
       </summary>
       <form onSubmit={save}>
@@ -75,8 +95,8 @@ function TopicRow({ topic, count }: { topic: Topic; count: number }) {
           </div>
         </div>
         <div className="field">
-          <span>スロット</span>
-          <div className="seg" role="group" aria-label="スロット">
+          <span>入れる円</span>
+          <div className="seg" role="group" aria-label="入れる円">
             {[0, 1, 2, null].map((s) => <button type="button" key={String(s)} aria-pressed={topic.slot === s}
               onClick={() => void f.attempt(() => placeTopic(topic.id, s))}>{s == null ? 'なし' : s + 1}</button>)}
           </div>

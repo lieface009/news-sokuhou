@@ -114,6 +114,15 @@ export function toText(body: Buffer, contentType: string): string {
   }
 }
 
+/** 「見出し | 分野 | 媒体名」のように、後ろに付いた媒体名と分野を外す */
+export function trimSiteName(title: string, names: (string | undefined)[]): string {
+  const parts = title.split(/\s*[|｜]\s*/);
+  if (parts.length < 2 || !names.includes(parts.at(-1))) return title;
+  parts.pop();
+  if (parts.length > 1 && parts.at(-1)!.length <= 12) parts.pop();
+  return parts.join(' | ');
+}
+
 export function parseFeed(xml: string, sourceName?: string): FeedResponse {
   const root = parser.parse(xml) as Node;
   const rss = (root.rss as Node | undefined)?.channel as Node | undefined;
@@ -136,6 +145,8 @@ export function parseFeed(xml: string, sourceName?: string): FeedResponse {
     const outlet = stripHtml(text(it.source));
     const fromGoogle = new URL(url).hostname === 'news.google.com';
     if (outlet && title.endsWith(` - ${outlet}`)) title = title.slice(0, -(outlet.length + 3)).trim();
+
+    title = trimSiteName(title, [feedTitle, sourceName]);
 
     const html = text(isAtom ? (it.summary ?? it.content) : (it.description ?? it['content:encoded']));
     const richHtml = `${html} ${text(it['content:encoded'] ?? it.content)}`;

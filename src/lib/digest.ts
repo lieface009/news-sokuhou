@@ -47,6 +47,7 @@ export function keySentences(members: Article[], n = 3): { text: string; source:
 export function risingWords(articles: Article[], known: string[], now: number, n = 10): string[] {
   const seen = new Map<string, { sources: Set<string>; count: number }>();
   for (const a of articles) {
+    if (a.kind === 'paper' || (a.lang === 'en' && !a.original)) continue;
     if (now - (a.publishedAt ?? a.fetchedAt) > 48 * 3600e3) continue;
     for (const w of new Set(tokenize(a.title))) {
       if (/^[\u3041-\u309f]+$/.test(w) || /\d/.test(w)) continue;

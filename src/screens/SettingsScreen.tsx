@@ -4,10 +4,11 @@ import { SHELVES } from '../../shared/shelves';
 import { SOURCES } from '../../shared/sources';
 import { VOICES } from '../../shared/voices';
 import { looksLikeKey, tidyPass } from '../../shared/pass';
-import { Eye, EyeOff, Volume2 } from 'lucide-react';
+import { ChevronDown, Eye, EyeOff, Volume2 } from 'lucide-react';
+import { forVoice, HOST } from '../../shared/host';
+import { Gen } from '../ui/Gen';
 import { AiFail, askAi, getPass, makeVoice, setPass, setupProblem } from '../lib/ai';
 import { eraseAll, exportData, importData } from '../lib/actions';
-import { aiState } from '../lib/deviceAi';
 import { db, patchSettings, type Settings } from '../lib/db';
 import { fetchFeed, shelfOn } from '../lib/refresh';
 import { NEED_EACH } from '../lib/taste';
@@ -21,7 +22,6 @@ export function SettingsScreen() {
   const f = useFeed();
   const { settings: s, taste } = f;
   const used = useAsync(usage, null);
-  const ai = useAsync(aiState, 'none');
   const file = useRef<HTMLInputElement>(null);
   const set = (p: Partial<Settings>) => void f.attempt(() => patchSettings(p));
   const status = (id: string) => {
@@ -49,12 +49,11 @@ export function SettingsScreen() {
 
   return (
     <>
-      <header className="head"><div><h1>システム設定</h1><p>設定も記録も、この端末の中だけに保存されます</p></div></header>
+      <header className="head stack"><h1>設定</h1><p>設定も記録も、この端末の中だけに保存されます</p></header>
 
       <AiPanel />
 
-      <section className="panel">
-        <h2>配信元</h2>
+      <Fold title="配信元" now={<>{SOURCES.filter((x) => s.sources[x.id] !== false).length + s.custom.length}か所</>}>
         {SOURCES.map((src) => (
           <Toggle key={src.id} on={s.sources[src.id] !== false} label={src.name} sub={src.genre}
             onChange={(v) => set({ sources: { ...s.sources, [src.id]: v } })}>{status(src.id)}</Toggle>
@@ -66,10 +65,9 @@ export function SettingsScreen() {
           </div>
         ))}
         <CustomFeedForm />
-      </section>
+      </Fold>
 
-      <section className="panel">
-        <h2>海外デスクの棚</h2>
+      <Fold title="海外デスクの棚" now={<>{SHELVES.filter((x) => shelfOn(x, s)).length}分野</>}>
         {SHELVES.map((sh) => (
           <Toggle key={sh.id} on={shelfOn(sh, s)} label={sh.name} onChange={(v) => set({ shelves: { ...s.shelves, [sh.id]: v } })}>
             {shelfOn(sh, s)
@@ -79,27 +77,24 @@ export function SettingsScreen() {
           </Toggle>
         ))}
         <p className="note">論文は6時間ごとに見に行きます。</p>
-      </section>
+      </Fold>
 
-      <section className="panel">
-        <h2>Googleニュース</h2>
+      <Fold title="Googleニュース" now={<>{{ fill: '足りない時だけ', always: 'いつも', off: '使わない' }[s.google]}</>}>
         <Choice label="使い方" value={s.google} onChange={(google) => set({ google })}
           options={[['fill', '足りない時だけ'], ['always', 'いつも'], ['off', '使わない']]} />
         {google.map((g) => <p className="line" key={g.id}><span>{g.name}</span>{status(g.id)}</p>)}
         <p className="note">「足りない時だけ」は、上の配信元で8件見つからなかったトピックだけを検索します。Google側の都合で止まることがあります。</p>
-      </section>
+      </Fold>
 
-      <section className="panel">
-        <h2>更新と保管</h2>
+      <Fold title="更新と保管" now={<>{s.keepDays}日残す</>}>
         <Choice label="自動更新" value={s.refreshMin} onChange={(refreshMin) => set({ refreshMin })}
           options={[[15, '15分'], [30, '30分'], [60, '1時間'], [0, 'しない']]} />
         <Choice label="記事を残す期間" value={s.keepDays} onChange={(keepDays) => set({ keepDays })}
           options={[[3, '3日'], [7, '7日'], [14, '14日']]} />
         <p className="note">自動更新は、アプリを開いている間だけ動きます。保存した記事は期間を過ぎても残ります。</p>
-      </section>
+      </Fold>
 
-      <section className="panel">
-        <h2>端末の中で動くAI</h2>
+      <Fold title="好みの学習" now={<>{!s.learn ? 'オフ' : taste.ready ? '学習中' : '準備中'}</>}>
         <Toggle on={s.learn} label="好みを学習する" onChange={(learn) => set({ learn })}>
           <small>{!s.learn ? 'オフ' : taste.ready ? '学習した好みを並び順に使っています'
             : `「興味ある」はあと${Math.max(0, NEED_EACH - taste.likes)}件、「ない」はあと${Math.max(0, NEED_EACH - taste.dislikes)}件で使い始めます`}</small>
@@ -109,14 +104,12 @@ export function SettingsScreen() {
             {taste.topWords.map((w) => <span key={w.word} className={`tag ${w.value > 0 ? 'up' : 'down'}`}>{w.word}<b>{w.value > 0 ? '好き' : '苦手'}</b></span>)}
           </div>
         )}
-        <p className="line"><span>AIで文章にまとめる</span><small>{ai === 'none' ? 'この端末では使えません' : ai === 'ready' ? '使えます' : '使えます（初回だけ準備が必要）'}</small></p>
-        <p className="note">どちらも端末の中で動き、利用料はかかりません。文章のまとめは、条件を満たすパソコンのChromeとEdgeで使えます。</p>
+        <p className="note">端末の中だけで動きます。記事の「興味ある・ない」と、保存した記事から覚えます。</p>
         <button className="btn" disabled={f.feedback.size === 0}
           onClick={() => { if (confirm('学習した好みを消しますか？')) void f.attempt(() => db.feedback.clear(), '学習した好みを消しました'); }}>学習した好みを消す</button>
-      </section>
+      </Fold>
 
-      <section className="panel">
-        <h2>データ</h2>
+      <Fold title="データ" now={<>{used == null ? '' : `約${(used / 1048576).toFixed(0)}MB`}</>}>
         {used != null && <p className="line"><span>使っている容量</span><small>約{(used / 1048576).toFixed(1)}MB</small></p>}
         <div className="row-btns">
           <button className="btn" onClick={() => void download()}>バックアップを書き出す</button>
@@ -126,9 +119,19 @@ export function SettingsScreen() {
         <button className="btn danger wide" onClick={() => {
           if (confirm('トピック、保存した記事、用語メモ、記録をすべて消しますか？元に戻せません。')) void f.attempt(eraseAll, 'すべて消しました');
         }}>すべてのデータを消す</button>
-      </section>
+      </Fold>
       <p className="version">NEWS速報くん V{__APP_VERSION__}（{fullTime(__BUILT_AT__)}に作成）</p>
     </>
+  );
+}
+
+/** 畳める設定。今の状態は、開かなくても分かるようにする */
+function Fold({ title, now, children }: { title: string; now: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <details className="fold">
+      <summary><h2>{title}</h2><span>{now}</span><ChevronDown size={20} aria-hidden /></summary>
+      <div className="fold-in">{children}</div>
+    </details>
   );
 }
 
@@ -170,7 +173,7 @@ function AiPanel() {
     await f.attempt(async () => {
       const { voice } = f.settings;
       let blob = samples.get(voice);
-      if (!blob) samples.set(voice, (blob = await makeVoice('おはようございます。今朝も元気にいきましょう。まずは、気になるニュースからです。', voice, 90)));
+      if (!blob) samples.set(voice, (blob = await makeVoice(forVoice(`おはようございます。${HOST.hello}今朝も元気にいきましょう。`), voice, 90)));
       const url = URL.createObjectURL(blob);
       const el = new Audio(url);
       el.onended = () => URL.revokeObjectURL(url);
@@ -180,7 +183,7 @@ function AiPanel() {
   };
   return (
     <section className="panel" id="ai">
-      <h2>要約・用語・ラジオのAI</h2>
+      <div className="panel-gen"><Gen size={64} talking={busy === 'voice'} /><h2>ゲンさんのAI<small>ラジオ・要約・用語・国内外くらべに使います</small></h2></div>
       {problem && <p className="warn">{problem}</p>}
       {saved ? (
         <p className="line"><span>合言葉は登録済み</span><button className="btn small" onClick={() => void f.attempt(() => setPass(''), '合言葉を外しました')}>入れ直す</button></p>
@@ -205,7 +208,7 @@ function AiPanel() {
         <Volume2 size={18} aria-hidden /> {busy === 'voice' ? '声を作っています' : '声を試し聞きする'}
       </button>
       <p className="note">{saved ? '新しく声を作れるのは1分に3回まで。一度聞いた声は、すぐ聞き直せます。' : '合言葉を登録すると、試し聞きを押せるようになります。'}</p>
-      <p className="note">Vercelの APP_PASSCODE に決めた合言葉です。要約する論文、調べる言葉と前後の文、番組で読む記事がGoogleのGeminiに送られます。無料枠では、Googleの製品改善に使われます。好みや読んだ記録は送りません。</p>
+      <p className="note">Vercelの APP_PASSCODE に決めた合言葉です。要約する論文、調べる言葉と前後の文、番組で読む記事、くらべる記事の見出しがGoogleのGeminiに送られます。無料枠では、Googleの製品改善に使われます。好みや読んだ記録は送りません。</p>
     </section>
   );
 }

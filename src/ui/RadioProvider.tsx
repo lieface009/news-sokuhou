@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { forVoice, HOST } from '../../shared/host';
 import type { RadioPart } from '../../shared/types';
 import { getPass } from '../lib/ai';
 import type { RadioShow } from '../lib/db';
@@ -51,7 +52,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
       return stop();
     }
     device.current ??= new DeviceVoice();
-    device.current.load(all[i].text);
+    device.current.load(forVoice(all[i].text));
     setBy('device');
     setPhase('playing');
     device.current.play(() => onEnd(i, all), () => {
@@ -159,7 +160,7 @@ export function RadioProvider({ children }: { children: ReactNode }) {
       m.metadata = null;
       return;
     }
-    m.metadata = new MediaMetadata({ title: parts[index]?.heading ?? '準備しています', artist: 'NEWS速報くん', artwork: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }] });
+    m.metadata = new MediaMetadata({ title: parts[index]?.heading ?? '準備しています', artist: `${HOST.name}の${HOST.program}`, artwork: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }] });
     m.playbackState = phase === 'playing' ? 'playing' : 'paused';
     m.setActionHandler('play', toggle);
     m.setActionHandler('pause', toggle);

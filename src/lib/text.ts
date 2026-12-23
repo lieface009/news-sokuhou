@@ -8,7 +8,7 @@ const STOP = new Set(
   ('こと もの ため よう これ それ あれ どれ ここ そこ さん たち する した して いる ある なる なっ れる られ せる から まで より ' +
     'など だけ ほど とも でも では には とは へは から ので のに けど しかし また さらに という として について による により ' +
     'できる でき ない なく まし ます です でし だっ たい られる 発表 公開 開始 記事 ニュース 続き 読む 今回 可能 最新 対応 登場 ' +
-    'the and for with from that this are was has have its new not you your will can').split(' '),
+    'in of on to at by is as an or it be we the and for with from that this are was has have its new not you your will can').split(' '),
 );
 
 /** 文章を意味のありそうな単語に分ける */

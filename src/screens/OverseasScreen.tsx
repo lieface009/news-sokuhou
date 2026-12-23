@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Languages, Search } from 'lucide-react';
+import { Globe, Languages, Search, X } from 'lucide-react';
 import { SHELVES } from '../../shared/shelves';
 import { patchSettings, type Article } from '../lib/db';
 import { getPass } from '../lib/ai';
 import { fetchFeed, shelfOn, store, toArticle } from '../lib/refresh';
 import { norm } from '../lib/text';
 import { translateByAi, translateText, translatorState } from '../lib/translate';
-import { ArticleRow } from '../ui/ArticleRow';
+import { ArticleRow } from '../ui/Rows';
+import { ShelfIcon } from '../ui/ShelfIcon';
 import { useAsync } from '../ui/useAsync';
 import { useFeed } from '../ui/useFeed';
 
@@ -19,6 +20,7 @@ export function OverseasScreen() {
   const [kind, setKind] = useState<'news' | 'paper'>('news');
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(PAGE);
+  const [found, setFound] = useState<{ words: string; ids: string[] } | null>(null); // 今探した論文
   const on = SHELVES.filter((s) => shelfOn(s, f.settings));
   const off = SHELVES.filter((s) => !shelfOn(s, f.settings));
 
@@ -30,7 +32,8 @@ export function OverseasScreen() {
       words.every((w) => norm(`${a.title} ${a.excerpt ?? ''} ${a.original?.title ?? ''} ${a.source}`).includes(w)),
     ).sort(newest);
   }, [f.overseas, kind, shelf, q]);
-  const pick = (s: string | null) => { setShelf(s); setLimit(PAGE); };
+  const pick = (s: string | null) => { setShelf(s); setLimit(PAGE); setFound(null); };
+  const showing = found ? found.ids.map((id) => f.overseas.find((a) => a.id === id)).filter((a) => a !== undefined) : list;
 
   const turnOn = (id: string) => void f.attempt(async () => {
     await patchSettings({ shelves: { ...f.settings.shelves, [id]: true } });
@@ -40,39 +43,47 @@ export function OverseasScreen() {
 
   return (
     <>
-      <header className="head"><div><h1>海外デスク</h1><p>海外メディアと論文を、日本語で</p></div></header>
-      <TranslateNotice waiting={list.filter((a) => !a.original).slice(0, 20)} />
+      <header className="head stack">
+        <h1>海外デスク</h1>
+        <div className="tabs" role="group" aria-label="種類">
+          <button aria-pressed={kind === 'news'} onClick={() => { setKind('news'); setLimit(PAGE); }}>ニュース</button>
+          <button aria-pressed={kind === 'paper'} onClick={() => { setKind('paper'); setLimit(PAGE); }}>論文</button>
+        </div>
+      </header>
 
-      <div className="pool" role="group" aria-label="分野の棚">
-        <button className="chip" aria-pressed={shelf === null} onClick={() => pick(null)}>すべて</button>
-        {on.map((s) => <button key={s.id} className="chip" aria-pressed={shelf === s.id} onClick={() => pick(shelf === s.id ? null : s.id)}>{s.name}</button>)}
+      <div className="shelves" role="group" aria-label="分野の棚">
+        <button aria-pressed={shelf === null} onClick={() => pick(null)}><Globe size={24} aria-hidden /><span>すべて</span></button>
+        {on.map((s) => <button key={s.id} aria-pressed={shelf === s.id} onClick={() => pick(shelf === s.id ? null : s.id)}><ShelfIcon id={s.id} size={24} /><span>{s.name}</span></button>)}
         {f.overseas.some((a) => a.shelves!.includes('search')) && (
-          <button className="chip" aria-pressed={shelf === 'search'} onClick={() => { pick('search'); setKind('paper'); }}>探した論文</button>
+          <button aria-pressed={shelf === 'search'} onClick={() => { pick('search'); setKind('paper'); }}><ShelfIcon id="search" size={24} /><span>探した論文</span></button>
         )}
       </div>
-      <div className="seg" role="group" aria-label="種類">
-        <button aria-pressed={kind === 'news'} onClick={() => { setKind('news'); setLimit(PAGE); }}>ニュース</button>
-        <button aria-pressed={kind === 'paper'} onClick={() => { setKind('paper'); setLimit(PAGE); }}>論文</button>
-      </div>
-      {kind === 'paper' && <PaperSearch onFound={() => pick('search')} />}
-      <div className="tools">
-        <label className="search"><Search size={17} aria-hidden />
-          <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} placeholder="この中から絞り込む" aria-label="この中から絞り込む" /></label>
-      </div>
+      <TranslateNotice waiting={list.filter((a) => !a.original).slice(0, 20)} />
+      {kind === 'paper' && <PaperSearch onFound={(words, ids) => { pick('search'); setFound({ words, ids }); }} />}
 
+      {found && (
+        <div className="section">
+          <h2>「{found.words}」の論文 <span>{showing.length}件</span></h2>
+          <button className="icon-btn" aria-label="探した結果を閉じる" onClick={() => pick(null)}><X size={20} /></button>
+        </div>
+      )}
       <section className="stories" aria-label="海外の記事" aria-busy={f.loading}>
-        {list.slice(0, limit).map((a) => <ArticleRow key={a.id} article={a} />)}
+        {showing.slice(0, limit).map((a, i) => <ArticleRow key={a.id} article={a} big={i === 0 && kind === 'news' && !!a.image} />)}
       </section>
-      {list.length > limit && <button className="btn wide" onClick={() => setLimit(limit + PAGE)}>もっと見る（残り{list.length - limit}件）</button>}
-      {f.ready && !list.length && (
+      {showing.length > limit && <button className="btn wide" onClick={() => setLimit(limit + PAGE)}>もっと見る（残り{showing.length - limit}件）</button>}
+      {f.ready && !showing.length && (
         <p className="empty">{f.loading ? '海外から集めています'
           : kind === 'paper' && current && !current.papers ? 'この棚に論文はありません。' : q ? 'この言葉に合う記事はありません。' : 'まだ記事がありません。ホームの更新ボタンで取り直せます。'}</p>
       )}
 
+      <div className="find-foot">
+        <label className="search"><Search size={18} aria-hidden />
+          <input type="search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} placeholder="この中から探す" aria-label="この中から探す" /></label>
+      </div>
       {off.length > 0 && (
         <section className="block">
           <h2>ほかの棚を開く</h2>
-          <div className="pool wrap">{off.map((s) => <button key={s.id} className="chip" onClick={() => turnOn(s.id)}>{s.name}</button>)}</div>
+          <div className="shelves wrap">{off.map((s) => <button key={s.id} onClick={() => turnOn(s.id)}><ShelfIcon id={s.id} size={24} /><span>{s.name}</span></button>)}</div>
         </section>
       )}
       {current && (
@@ -109,7 +120,7 @@ function TranslateNotice({ waiting }: { waiting: Article[] }) {
   );
 }
 
-function PaperSearch({ onFound }: { onFound(): void }) {
+function PaperSearch({ onFound }: { onFound(words: string, ids: string[]): void }) {
   const f = useFeed();
   const [text, setText] = useState('');
   const [from, setFrom] = useState<'epmc' | 'arxiv'>('epmc');
@@ -129,8 +140,9 @@ function PaperSearch({ onFound }: { onFound(): void }) {
       const { items } = await fetchFeed(`q=${encodeURIComponent(words)}&from=${from}`, 'papers');
       if (!items.length) throw new Error('論文が見つかりませんでした。短い言葉で試してください');
       const now = Date.now();
-      await store(items.map((i) => toArticle(i, now, [], { lang: 'en', kind: 'paper', shelves: ['search'], authors: i.authors, preprint: i.preprint })));
-      onFound();
+      const rows = items.map((i) => toArticle(i, now, [], { lang: 'en', kind: 'paper', shelves: ['search'], authors: i.authors, preprint: i.preprint }));
+      await store(rows);
+      onFound(words, rows.map((r) => r.id));
     });
     setBusy(false);
   };

@@ -1,5 +1,5 @@
 import { SHELF_FEEDS } from '../shared/shelves.js';
-import { SOURCES, googleSearchUrl, googleTopUrl } from '../shared/sources.js';
+import { SOURCES, googleSearchEnUrl, googleSearchUrl, googleTopUrl } from '../shared/sources.js';
 import type { FeedError, FeedResponse } from '../shared/types.js';
 import { parseFeed, toText } from './_lib/parseFeed.js';
 import { FetchError, safeFetch } from './_lib/safeFetch.js';
@@ -11,7 +11,7 @@ function json(body: FeedResponse | FeedError, status: number, cache: string) {
   return Response.json(body, { status, headers: { 'cache-control': cache, 'x-content-type-options': 'nosniff' } });
 }
 
-/** ?src=配信元のid ／ ?q=検索語 ／ ?top=1 ／ ?url=自分で足したRSS のどれか1つ */
+/** ?src=配信元のid ／ ?q=検索語 ／ ?en=英語の検索語 ／ ?top=1 ／ ?url=自分で足したRSS のどれか1つ */
 export function resolveTarget(params: URLSearchParams): { url: string; name?: string; titleOnly?: boolean } | null {
   const src = params.get('src');
   if (src) {
@@ -22,6 +22,8 @@ export function resolveTarget(params: URLSearchParams): { url: string; name?: st
   }
   const q = params.get('q')?.trim();
   if (q) return q.length <= 60 ? { url: googleSearchUrl(q) } : null;
+  const en = params.get('en')?.trim();
+  if (en) return en.length <= 100 ? { url: googleSearchEnUrl(en) } : null;
   if (params.get('top')) return { url: googleTopUrl() };
   const url = params.get('url');
   return url && url.length <= 500 ? { url } : null;

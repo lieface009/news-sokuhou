@@ -35,6 +35,23 @@ export interface TermAnswer {
   detail: string;
 }
 
+/** 同じ話題を探すための言葉 */
+export interface SearchKeys {
+  ja: string;
+  en: string;
+  /** 論文を探す英語。関係する研究分野が無ければ空 */
+  paper: string;
+  /** epmc＝生物・食品・医学、arxiv＝AI・物理・宇宙 */
+  field: 'epmc' | 'arxiv';
+}
+
+/** 国内と海外の見出しの違い */
+export interface Compared {
+  common: string;
+  home: string;
+  abroad: string;
+}
+
 export interface RadioItem {
   title: string;
   excerpt: string | null;
@@ -61,6 +78,8 @@ export type AiTask =
   | { task: 'check' }
   | { task: 'paper'; title: string; abstract: string }
   | { task: 'term'; word: string; context: string }
+  | { task: 'keys'; title: string; excerpt: string | null }
+  | { task: 'compare'; home: string[]; abroad: string[] }
   | { task: 'translate'; items: { title: string; excerpt: string | null }[] }
   | { task: 'radio'; greeting: string; items: RadioItem[] };
 
@@ -68,6 +87,8 @@ export interface AiResults {
   check: { ok: true };
   paper: PaperSummary;
   term: TermAnswer;
+  keys: SearchKeys;
+  compare: Compared;
   translate: { items: { title: string; excerpt: string | null }[] };
   radio: { parts: RadioPart[] };
 }

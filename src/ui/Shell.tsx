@@ -1,35 +1,35 @@
-import { NavLink, Outlet } from 'react-router-dom';
-import { BookOpen, Bookmark, Globe, Hash, Home, Settings } from 'lucide-react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Globe, House, LibraryBig, Settings } from 'lucide-react';
 import { FeedProvider } from './FeedProvider';
-import { RadioBar } from './RadioBar';
+import { Gen } from './Gen';
+import { RadioMini } from './RadioMini';
 import { RadioProvider } from './RadioProvider';
 import { StorySheet } from './StorySheet';
 
-const NAV = [
-  { to: '/home', icon: Home, label: 'ホーム' },
-  { to: '/overseas', icon: Globe, label: '海外' },
-  { to: '/terms', icon: BookOpen, label: '用語' },
-  { to: '/keywords', icon: Hash, label: 'トピック' },
-  { to: '/favorites', icon: Bookmark, label: '保存' },
-  { to: '/settings', icon: Settings, label: '設定' },
-];
+const LIBRARY = ['/favorites', '/terms', '/calendar'];
+
+function Nav() {
+  const { pathname } = useLocation();
+  return (
+    <nav className="nav" aria-label="メニュー">
+      <NavLink to="/home"><House size={22} aria-hidden /><span>ホーム</span></NavLink>
+      <NavLink to="/overseas"><Globe size={22} aria-hidden /><span>海外</span></NavLink>
+      <NavLink to="/radio" className="nav-gen"><Gen size={54} /><span>ラジオ</span></NavLink>
+      <NavLink to="/favorites" className={LIBRARY.includes(pathname) ? 'active' : ''} aria-current={LIBRARY.includes(pathname) ? 'page' : undefined}>
+        <LibraryBig size={22} aria-hidden /><span>ライブラリ</span>
+      </NavLink>
+      <NavLink to="/settings"><Settings size={22} aria-hidden /><span>設定</span></NavLink>
+    </nav>
+  );
+}
 
 export const Shell = () => (
   <FeedProvider>
     <RadioProvider>
-    <nav className="nav" aria-label="メニュー">
-      {NAV.map(({ to, icon: Icon, label }) => (
-        <NavLink key={to} to={to}>
-          <Icon size={21} aria-hidden />
-          <span>{label}</span>
-        </NavLink>
-      ))}
-    </nav>
-    <main className="page">
-      <Outlet />
-    </main>
-    <RadioBar />
-    <StorySheet />
+      <Nav />
+      <main className="page"><Outlet /></main>
+      <RadioMini />
+      <StorySheet />
     </RadioProvider>
   </FeedProvider>
 );

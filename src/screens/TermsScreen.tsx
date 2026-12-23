@@ -4,6 +4,7 @@ import { getPass } from '../lib/ai';
 import { db, type Term } from '../lib/db';
 import { addOwnTerm, lookUp } from '../lib/terms';
 import { norm } from '../lib/text';
+import { LibraryTabs } from '../ui/LibraryTabs';
 import { TermCard } from '../ui/TermLookup';
 import { useAsync } from '../ui/useAsync';
 import { useFeed } from '../ui/useFeed';
@@ -25,14 +26,14 @@ export function TermsScreen() {
   };
   return (
     <>
-      <header className="head"><div><h1>用語メモ</h1><p>{f.terms.length}語</p></div></header>
+      <LibraryTabs />
       <form className="add-row" onSubmit={add}>
         <input value={word} onChange={(e) => setWord(e.target.value)} maxLength={60} placeholder="調べたい言葉" aria-label="調べたい言葉" />
         <button className="btn primary" disabled={!word.trim() || busy}>{busy ? '調べ中' : pass ? '調べる' : '追加'}</button>
       </form>
       {!pass && <p className="note">設定で「AIの合言葉」を入れると、意味を自動で調べます。今は言葉と自分のメモを残せます。</p>}
       {f.terms.length > 5 && (
-        <div className="tools"><label className="search"><Search size={17} aria-hidden />
+        <div className="find-foot"><label className="search"><Search size={17} aria-hidden />
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="用語メモを検索" aria-label="用語メモを検索" /></label></div>
       )}
       <div className="terms">{list.map((t) => <Row key={t.id} term={t} canAsk={!!pass} />)}</div>

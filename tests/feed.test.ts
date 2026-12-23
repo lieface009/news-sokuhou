@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decode, parseFeed, stripHtml, toText } from '../api/_lib/parseFeed';
+import { decode, parseFeed, stripHtml, toText, trimSiteName } from '../api/_lib/parseFeed';
 import { checkUrl, isPublicAddress } from '../api/_lib/safeFetch';
 import { GET, resolveTarget } from '../api/feed';
 
@@ -34,6 +34,15 @@ describe('RSSの読み取り', () => {
   it('危ないリンクと空の見出しは捨てる', () => {
     const f = parseFeed(rss('<item><title>x</title><link>javascript:alert(1)</link></item><item><title></title><link>https://example.com</link></item>'));
     expect(f.items).toEqual([]);
+  });
+  it('見出しの後ろの媒体名と分野を外す。本文の区切りは残す', () => {
+    const cut = (s: string) => trimSiteName(s, ['東洋経済オンライン']);
+    expect(cut('AIの話 | ビジネス | 東洋経済オンライン')).toBe('AIの話');
+    expect(cut('AIの話 | 東洋経済オンライン')).toBe('AIの話');
+    expect(cut('A｜B')).toBe('A｜B');
+  });
+  it('海外の報道は、英語版のGoogleニュースで探す', () => {
+    expect(resolveTarget(new URLSearchParams({ en: 'chip smuggling' }))?.url).toMatch(/chip%20smuggling.*hl=en-US/);
   });
   it('RSSでないものは断る', () => expect(() => parseFeed('<html><body>x</body></html>')).toThrow('RSS'));
   it('文字参照とタグ', () => {

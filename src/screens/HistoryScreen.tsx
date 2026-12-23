@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { db } from '../lib/db';
 import { dayKey } from '../lib/refresh';
+import { LibraryTabs } from '../ui/LibraryTabs';
 import { clock } from '../ui/time';
 import { useFeed } from '../ui/useFeed';
 
@@ -33,8 +33,7 @@ export function HistoryScreen() {
 
   return (
     <>
-      <header className="head"><div><h1>インテリジェンス・シート</h1><p>読んだ記事と、追ったトピックの記録</p></div>
-        <Link className="btn small" to="/favorites">保存へ戻る</Link></header>
+      <LibraryTabs />
       <section className="cal">
         <div className="cal-head">
           <button className="icon-btn" onClick={() => move(-1)} aria-label="前の月"><ChevronLeft size={22} /></button>
@@ -64,7 +63,7 @@ export function HistoryScreen() {
         {topics.length > 0 && <div className="pool wrap">{topics.map(([t, n]) => <span key={t} className="tag">{t}<b>{n}件</b></span>)}</div>}
         {reads.length > 0 && (
           <ul className="links">
-            {reads.map((r) => <li key={r.id}><a href={r.url} target="_blank" rel="noopener noreferrer"><b>{r.title}</b><span className="card-meta"><i>{r.source}</i><i>{clock(r.at)}に読んだ</i></span></a></li>)}
+            {reads.map((r) => <li key={r.id}><a href={r.url} target="_blank" rel="noopener noreferrer"><b>{r.title}</b><small>{r.source}、{clock(r.at)}に読んだ</small></a></li>)}
           </ul>
         )}
         {!topics.length && !reads.length && <p className="empty">この日の記録はありません。</p>}

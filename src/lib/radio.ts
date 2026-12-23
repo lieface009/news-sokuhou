@@ -1,6 +1,8 @@
+import { forVoice, HOST } from '../../shared/host';
 import type { RadioItem, RadioPart } from '../../shared/types';
 import { AiFail, askAi, makeVoice } from './ai';
 import { db, type Article, type RadioShow } from './db';
+import { pickDigest } from './digest';
 import { newsDay } from './morning';
 import type { Story } from './rank';
 
@@ -27,7 +29,8 @@ export function spread(list: Article[], n: number): Article[] {
 
 /** 番組で読む記事。注目5本・海外3本・論文2本。読み終えた記事は入れない */
 export function pickShow(home: Story[], overseas: Article[], isRead: (id: string) => boolean, now: number): Article[] {
-  const top = home.filter((s) => !s.members.some((m) => isRead(m.id))).slice(0, 5).map((s) => s.lead);
+  // 似た話ばかりにならないように選ぶ
+  const top = pickDigest(home.filter((s) => !s.members.some((m) => isRead(m.id))), 5).map((s) => s.lead);
   const used = new Set(top.map((a) => a.id));
   const left = overseas.filter((a) => !used.has(a.id) && !isRead(a.id));
   const news = left.filter((a) => a.kind !== 'paper' && now - (a.publishedAt ?? a.fetchedAt) < 48 * 3600e3);
@@ -51,10 +54,11 @@ export function plainScript(list: Article[], now: number): RadioPart[] {
   if (!readable.length) return [];
   const end = (s: string) => (/[。！？!?]$/.test(s) ? s : `${s}。`);
   return readable.map((a, i) => {
-    const intro = i === 0 ? `${greeting(now)}。今日のニュースです。` : '次です。';
+    const intro = i === 0 ? `${greeting(now)}。${HOST.hello}` : '次です。';
     const first = (a.excerpt?.match(/[^。]+。/g) ?? []).slice(0, 2).join('');
     const kind = a.kind === 'paper' ? (a.preprint ? '専門家の審査前の論文です。' : '論文です。') : '';
-    return { heading: a.title.slice(0, 24), text: `${intro}${kind}${a.source}によると。${end(a.title)}${first}` };
+    const outro = i === readable.length - 1 ? HOST.bye : '';
+    return { heading: a.title.slice(0, 24), text: `${intro}${kind}${a.source}によると。${end(a.title)}${first}${outro}` };
   });
 }
 
@@ -95,7 +99,7 @@ async function make(show: RadioShow, i: number, maxWait: number): Promise<Blob> 
   const key = keyOf(show, i);
   for (let tries = 0; ; tries++) {
     try {
-      const blob = await makeVoice(show.parts[i].text, show.voice, tries < 3 ? maxWait : 0);
+      const blob = await makeVoice(forVoice(show.parts[i].text), show.voice, tries < 3 ? maxWait : 0);
       await db.transaction('rw', db.radio, async () => {
         const now = await db.radio.get(show.day);
         if (now && now.at === show.at && now.voice === show.voice) {

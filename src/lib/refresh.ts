@@ -108,9 +108,9 @@ async function loadPapers(shelves: Shelf[], now: number, load: Load): Promise<Ar
 
 /** 消えた記事の訳と要約、古いラジオを片付ける。保存した記事の分は残す */
 async function tidy() {
-  await db.transaction('rw', [db.articles, db.saved, db.ja, db.notes, db.radio], async () => {
+  await db.transaction('rw', [db.articles, db.saved, db.ja, db.notes, db.radio, db.more], async () => {
     const alive = new Set([...(await db.articles.toCollection().primaryKeys()), ...(await db.saved.toCollection().primaryKeys())]);
-    for (const t of [db.ja, db.notes]) {
+    for (const t of [db.ja, db.notes, db.more]) {
       await t.bulkDelete((await t.toCollection().primaryKeys()).filter((k) => !alive.has(k)));
     }
     const shows = await db.radio.orderBy('day').primaryKeys();
